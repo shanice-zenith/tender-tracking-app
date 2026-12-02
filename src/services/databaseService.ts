@@ -12,6 +12,7 @@ import {
 import { db } from '../lib/firebase';
 import { Project, Contact, FirestoreQuoteRecord, TradeEntry, ScopeLineItem } from '../types';
 import { googleAuthService } from './googleAuthService';
+import { isProjectMatch } from '../data/projectMatcher';
 
 export const sanitizePayload = (obj: any): any =>
   JSON.parse(JSON.stringify(obj, (_key, val) => (val === undefined ? null : val)));
@@ -178,24 +179,118 @@ export const dbService = {
       return [];
     }
   },
-
-  async deleteQuote(quoteId: string, _companyName?: string, _projectId?: string): Promise<void> {
-    if (!db || !quoteId) return;
+  async deleteQuote(
+    quoteId: string,
+    companyName?: string,
+    projectId?: string,
+    projectName?: string,
+    scopeName?: string,
+    costCode?: string
+  ): Promise<void> {
+    if (!db) return;
     try {
-      await deleteDoc(doc(db, 'quotes', quoteId));
+      if (quoteId) {
+        await deleteDoc(doc(db, 'quotes', quoteId)).catch(() => { });
+      }
+
+      // Also scan and delete any matching Firestore quote docs whose doc ID differs from trade.id
+      const normCompany = (val: string) =>
+        (val || '')
+          .toLowerCase()
+          .replace(/&/g, 'and')
+          .replace(/\b(inc|incorporated|ltd|limited|corp|corporation|llc|llp|lp|co)\.?\b/gi, '')
+          .replace(/[^a-z0-9]/g, '');
+
+      const targetCompKey = companyName ? normCompany(companyName) : '';
+      const targetScopeKey = scopeName ? scopeName.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+      const targetCode = String(costCode || '').trim();
+
+      const snap = await getDocs(collection(db, 'quotes'));
+      const batch = writeBatch(db);
+      let deleteCount = 0;
+
+      snap.docs.forEach((d) => {
+        const data = d.data() as any;
+        const docId = data.id || d.id;
+
+        if (quoteId && (d.id === quoteId || docId === quoteId)) {
+          batch.delete(d.ref);
+          deleteCount++;
+          return;
+        }
+
+        if (!targetCompKey) return;
+        const docCompKey = normCompany(data.companyName || data.contractorName || '');
+        if (!docCompKey || docCompKey !== targetCompKey) return;
+
+        // Verify project match so quotes on other projects are never touched
+        if (projectId || projectName) {
+          const docProj = String(data.projectName || data.projectId || '').trim();
+          if (
+            docProj &&
+            !isProjectMatch(docProj, { id: projectId || projectName || '', name: projectName || projectId || '' })
+          ) {
+            return;
+          }
+        }
+
+        // Verify scope or cost code match so valid quotes by the same company on other scopes stay intact
+        const docScopeKey = String(data.trade || data.tradeScope || data.tenderItem || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
+        const docCode = String(data.costCode || '').trim();
+        const scopeMatches =
+          !targetScopeKey ||
+          (docScopeKey && (docScopeKey === targetScopeKey || docScopeKey.includes(targetScopeKey) || targetScopeKey.includes(docScopeKey))) ||
+          (targetCode && targetCode !== '20000' && docCode === targetCode);
+
+        if (scopeMatches) {
+          batch.delete(d.ref);
+          deleteCount++;
+        }
+      });
+
+      if (deleteCount > 0) {
+        await batch.commit();
+      }
     } catch (err) {
       console.warn('[dbService] deleteQuote notice:', err);
     }
   },
 
-  async batchDeleteQuotes(ids: string[], _metadata?: any[]): Promise<void> {
-    if (!db || !ids || ids.length === 0) return;
+  async batchDeleteQuotes(
+    ids: string[],
+    metadata?: Array<{
+      id: string;
+      companyName?: string;
+      projectId?: string;
+      projectName?: string;
+      scopeName?: string;
+      costCode?: string;
+    }>
+  ): Promise<void> {
+    if (!db) return;
     try {
-      const batch = writeBatch(db);
-      for (const id of ids) {
-        batch.delete(doc(db, 'quotes', id));
+      if (ids && ids.length > 0) {
+        const batch = writeBatch(db);
+        for (const id of ids) {
+          if (id) batch.delete(doc(db, 'quotes', id));
+        }
+        await batch.commit();
       }
-      await batch.commit();
+
+      if (Array.isArray(metadata) && metadata.length > 0) {
+        for (const item of metadata) {
+          await this.deleteQuote(
+            item.id,
+            item.companyName,
+            item.projectId,
+            item.projectName,
+            item.scopeName,
+            item.costCode
+          );
+        }
+      }
     } catch (err) {
       console.warn('[dbService] batchDeleteQuotes notice:', err);
     }

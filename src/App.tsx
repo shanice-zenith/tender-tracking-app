@@ -193,180 +193,7 @@ export default function App() {
   useEffect(() => {
     setSelectedQuoteIds([]);
   }, [activeProjectId]);
-  // ==========================================
-  // REAL-TIME COLLABORATION LISTENER
-  // Automatically syncs quotes added/edited by other team members
-  // ==========================================
-  // REAL-TIME COLLABORATION LISTENER: PROJECTS & SCOPES
-  // Automatically syncs new/edited scopes created by other team members (Shanice, Nadia, etc.)
-  useEffect(() => {
-    if (!db) return;
 
-    const unsubscribeProjects = onSnapshot(
-      collection(db, 'projects'),
-      (snapshot) => {
-        if (snapshot.empty) return;
-        const liveProjects = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data()
-        })) as any[];
-
-        setProjects((prevProjects) => {
-          // Merge remote projects with local state so we don't drop active in-memory references
-          return liveProjects.map((remoteProj) => {
-            const localProj = prevProjects.find((p) => p.id === remoteProj.id);
-            return {
-              ...(localProj || {}),
-              ...remoteProj,
-              // Keep the latest scopes from Firestore
-              scopes: remoteProj.scopes || localProj?.scopes || []
-            };
-          });
-        });
-      },
-      (error) => {
-        console.error('[Firestore] Real-time projects sync error:', error);
-      }
-    );
-
-    return () => unsubscribeProjects();
-  }, []);
-  useEffect(() => {
-    if (!db || !activeProjectId) return;
-
-    // Listen to changes in the 'quotes' collection for the active project
-    const unsubscribe = onSnapshot(
-      collection(db, 'quotes'),
-      (snapshot) => {
-        const liveQuotes = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data()
-        })) as any[];
-
-        // Filter quotes belonging to the active project
-        const projectQuotes = liveQuotes.filter(
-          (q) => q.projectId === activeProjectId
-        );
-
-        // Update the active project's scopes with the latest live quotes
-        setProjects((prevProjects) =>
-          prevProjects.map((proj) => {
-            if (proj.id !== activeProjectId) return proj;
-
-            const updatedScopes = proj.scopes?.map((scope) => {
-              const matchedQuotes = projectQuotes.filter(
-                (q) =>
-                  (q.scopeId && q.scopeId === scope.id) ||
-                  (q.costCode && String(q.costCode).trim() === String(scope.costCode).trim()) ||
-                  (q.trade && q.trade.toLowerCase().trim() === scope.name.toLowerCase().trim())
-              );
-
-              if (!matchedQuotes || matchedQuotes.length === 0) return scope;
-
-              // 1. Keep existing invited trades intact (e.g. Winter Electrical)
-              const existingTrades = [...(scope.trades || [])];
-
-              matchedQuotes.forEach((quote) => {
-                const quoteComp = (quote.companyName || quote.contractorName || '').trim();
-                const cleanComp = (val: string) => (val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                const targetComp = cleanComp(quoteComp);
-
-                // Match with contact directory to guarantee exact casing match for the dropdown
-                const matchedContact = contacts?.find(
-                  (c) => cleanComp(c.company) === targetComp || cleanComp(c.name) === targetComp
-                );
-                const properCompanyName = matchedContact ? matchedContact.company : quoteComp;
-
-                // Find if trade already exists in scope
-                const existingIdx = existingTrades.findIndex((t) => {
-                  const tComp = cleanComp(t.companyName || t.name || t.contractorName || '');
-                  return tComp === targetComp || tComp.includes(targetComp) || targetComp.includes(tComp);
-                });
-
-                const amount = Number(quote.quotedFigure || quote.enteredAmount || quote.amount || 0);
-                const status = amount > 0 ? 'Estimate Submitted' : 'Estimate Requested';
-
-                const docUrl = quote.docUrl || quote.attachmentUrl;
-                const docs = docUrl ? [{
-                  id: `doc-${Date.now()}`,
-                  name: `${properCompanyName} Quote Document`,
-                  url: docUrl,
-                  type: 'quote' as const,
-                  uploadedAt: quote.submittedAt || new Date().toISOString()
-                }] : [];
-
-                if (existingIdx >= 0) {
-                  // Merge into existing invited trade row
-                  existingTrades[existingIdx] = {
-                    ...existingTrades[existingIdx],
-                    companyName: properCompanyName,
-                    name: properCompanyName,
-                    contractorName: properCompanyName,
-                    quotedFigure: amount,
-                    enteredAmount: amount,
-                    amount: amount,
-                    actionStatus: status as any,
-                    actionItemStatus: status as any,
-                    status: status as any,
-                    attachedDocs: docs.length > 0 ? docs : existingTrades[existingIdx].attachedDocs,
-                    updatedAt: quote.updatedAt || quote.submittedAt || new Date().toISOString()
-                  };
-                } else {
-                  // Add as a new trade entry if they were not pre-invited
-                  existingTrades.push({
-                    id: quote.id || `tr-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-                    quoteDocId: quote.id,
-                    scopeId: scope.id,
-                    name: properCompanyName,
-                    companyName: properCompanyName,
-                    contractorName: properCompanyName,
-                    category: scope.name,
-                    currency: 'CAD',
-                    quotedFigure: amount,
-                    enteredAmount: amount,
-                    amount: amount,
-                    actionStatus: status as any,
-                    actionItemStatus: status as any,
-                    status: status as any,
-                    poSent: false,
-                    isAwarded: false,
-                    notes: Array.isArray(quote.notes)
-                      ? quote.notes
-                      : quote.notes
-                        ? [{
-                          id: `note-${Date.now()}`,
-                          author: properCompanyName,
-                          timestamp: quote.submittedAt || new Date().toISOString(),
-                          text: String(quote.notes)
-                        }]
-                        : [],
-                    attachedDocs: docs,
-                    updatedAt: quote.updatedAt || quote.submittedAt || new Date().toISOString()
-                  });
-                }
-              });
-
-              return {
-                ...scope,
-                trades: existingTrades
-              };
-            });
-
-            return {
-              ...proj,
-              scopes: updatedScopes
-            };
-          })
-        );
-      },
-      (error) => {
-        console.error('[Firestore Snapshot] Real-time sync listener error:', error);
-      }
-    );
-
-    // Clean up listener when switching projects or unmounting
-    return () => unsubscribe();
-  }, [activeProjectId, contacts]);
   const handleSignOut = useCallback(async () => {
     await googleAuthService.signOut();
     setCurrentUser(null);
@@ -1195,6 +1022,10 @@ export default function App() {
       const updatedScopes = [...(project.scopes || [])];
 
       matchingQuotes.forEach((quote) => {
+        const quoteKey = quote.id || `${(quote.companyName || '').toLowerCase()}_${quote.costCode || ''}`;
+        if ((project as any).deletedQuoteIds?.includes(quoteKey)) {
+          return;
+        }
         const tenderItemClean = (quote.trade || quote.tradeName || quote.tradeScope || quote.tenderItem || '').trim();
         const costCode = quote.costCode;
         const enteredAmount = Number(
@@ -1316,12 +1147,20 @@ export default function App() {
               : enteredAmount > 0
                 ? enteredAmount
                 : Number(curTrade.quotedFigure) || 0;
+          const hasManualStatus =
+            Boolean(curTrade.isAwarded) ||
+            (Boolean(curTrade.actionStatus) &&
+              curTrade.actionStatus !== 'Estimate Requested' &&
+              curTrade.actionStatus !== 'Estimate Submitted');
 
-          const quoteStatus = (quote.actionItemStatus || quote.actionStatus || curTrade.actionStatus || 'Estimate Submitted') as any;
+          const quoteStatus = (hasManualStatus
+            ? curTrade.actionStatus
+            : (quote.actionItemStatus || quote.actionStatus || curTrade.actionStatus || 'Estimate Submitted')) as any;
+
           const isDifferent =
             curTrade.quotedFigure !== resolvedFigure ||
-            curTrade.actionStatus !== quoteStatus ||
-            mergedBreakdowns.length !== existingBreakdowns.length;
+            (!hasManualStatus && curTrade.actionStatus !== quoteStatus) ||
+            !existingBreakdowns.some((b: any) => b.costCode === costCode);
 
           if (isDifferent) {
             projectScopesChanged = true;
@@ -1368,7 +1207,7 @@ export default function App() {
             currentTrades[tradeIdx] = {
               ...curTrade,
               companyName: companyName,
-              name: curTrade.name || companyName,
+              name: (curTrade as any).name || companyName,
               contractorName: curTrade.contractorName || companyName,
               quotedFigure: resolvedFigure,
               enteredAmount: resolvedFigure,
@@ -1376,16 +1215,18 @@ export default function App() {
               actionItemStatus: quoteStatus,
               actionStatus: quoteStatus,
               status: quoteStatus,
-              quoteDocId: quote.id || curTrade.quoteDocId,
-              contactEmail: quote.emailAddress || quote.email || curTrade.contactEmail,
+              isAwarded: Boolean(curTrade.isAwarded),
+              poSent: Boolean(curTrade.poSent),
+              quoteDocId: quote.id || curTrade.quoteDocId || '',
+              contactEmail: quote.emailAddress || quote.email || curTrade.contactEmail || '',
               attachedDocs: docs,
-              docUrl: singleDocUrl || curTrade.docUrl,
-              attachmentUrl: singleDocUrl || curTrade.attachmentUrl,
-              notes: tradeNotes.length > 0 ? tradeNotes : (quote.notes || curTrade.notes),
+              docUrl: singleDocUrl || (curTrade as any).docUrl || '',
+              attachmentUrl: singleDocUrl || (curTrade as any).attachmentUrl || '',
+              notes: tradeNotes,
               quoteBreakdown: mergedBreakdowns,
               lastModifiedBy: quote.lastModifiedBy || quote.emailAddress || quote.email || companyName,
               updatedAt: quote.updatedAt || quote.submittedAt || new Date().toISOString()
-            };
+            } as any;
 
             updatedScopes[scopeIdx] = {
               ...targetScope,
@@ -1995,11 +1836,20 @@ export default function App() {
 
   const handleUpdateScope = (updatedScope: ScopeLineItem) => {
     if (!activeProject) return;
-    const updatedScopes = currentProjectScopes.map((s) => (s.id === updatedScope.id ? updatedScope : s));
-    const updatedProjects = projects.map((p) =>
-      p.id === activeProject.id ? { ...p, scopes: updatedScopes, updatedAt: new Date().toISOString() } : p
-    );
-    persistProjectsAndSync(updatedProjects);
+    const targetProjectId = activeProject.id;
+    setProjects((prevProjects) => {
+      const updatedProjects = prevProjects.map((p) => {
+        if (p.id !== targetProjectId) return p;
+        const updatedScopes = (p.scopes || []).map((s) =>
+          s.id === updatedScope.id ? updatedScope : s
+        );
+        return { ...p, scopes: updatedScopes, updatedAt: new Date().toISOString() };
+      });
+      storageService.saveProjects(updatedProjects);
+      dbService.saveProjects(updatedProjects);
+      sheetsSyncService.saveBackToMasterSheet(updatedProjects, sheetsConfig);
+      return updatedProjects;
+    });
   };
 
   const handleDeleteScope = (scopeId: string) => {
@@ -2271,7 +2121,14 @@ export default function App() {
     const idsToDelete = [...selectedQuoteIds];
     const uniqueIdsSet = new Set(idsToDelete);
 
-    const metadataList: { id: string; companyName?: string; projectId?: string }[] = [];
+    const metadataList: {
+      id: string;
+      companyName?: string;
+      projectId?: string;
+      projectName?: string;
+      scopeName?: string;
+      costCode?: string;
+    }[] = [];
     activeProject?.scopes.forEach((s) => {
       s.trades.forEach((t) => {
         const docId = t.quoteDocId || `${activeProject.name}_${t.companyName || t.contractorName}_${t.costCode || s.costCode || '20000'}` || t.id;
@@ -2279,7 +2136,10 @@ export default function App() {
           metadataList.push({
             id: docId,
             companyName: t.companyName || t.contractorName,
-            projectId: activeProject.id
+            projectId: activeProject.id,
+            projectName: activeProject.name,
+            scopeName: s.name,
+            costCode: t.costCode || s.costCode
           });
         }
       });
@@ -2310,7 +2170,9 @@ export default function App() {
           scopes: updatedScopes
         };
       });
+      storageService.saveProjects(updated);
       dbService.saveProjects(updated).catch((err) => console.warn('saveProjects notice:', err));
+      sheetsSyncService.saveBackToMasterSheet(updated, sheetsConfig);
       return updated;
     });
 

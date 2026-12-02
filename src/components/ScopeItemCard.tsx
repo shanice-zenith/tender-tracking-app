@@ -220,37 +220,38 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
     const targetDocId = (trade as any).quoteDocId || trade.id;
 
     try {
-      if (!db) throw new Error("Firestore database is not initialized");
+      // 1. Immediately remove the row from the scope and persist to Firestore projects + Master Sheet
+      const remainingTrades = (scope.trades || []).filter((t) => {
+        if (t.id === trade.id) return false;
+        if ((trade as any).quoteDocId && (t as any).quoteDocId === (trade as any).quoteDocId) return false;
+        return true;
+      });
 
-      // 1. Delete from Firestore 'quotes' collection (both IDs if aliased)
-      if (trade.id) {
-        await deleteDoc(doc(db, "quotes", trade.id)).catch(() => { });
-      }
-      if ((trade as any).quoteDocId && (trade as any).quoteDocId !== trade.id) {
-        await deleteDoc(doc(db, "quotes", (trade as any).quoteDocId)).catch(() => { });
-      }
-
-      // 2. Remove from the scope's local trades array
-      const remainingTrades = (scope.trades || []).filter(
-        (t) => t.id !== trade.id && (t as any).quoteDocId !== targetDocId
-      );
-
-      const updatedScope = {
+      onUpdateScope({
         ...scope,
         trades: remainingTrades
-      };
+      });
 
-      // 3. Persist the updated scope to Firestore project & state
-      if ((props as any).onUpdateScope) {
-        (props as any).onUpdateScope(updatedScope);
-      } else if (typeof onUpdateScope === 'function') {
-        onUpdateScope(updatedScope);
+      // 2. Permanently delete matching quote documents in Firestore `quotes` so live sync never re-adds them
+      if (db) {
+        if (trade.id) {
+          await deleteDoc(doc(db, 'quotes', trade.id)).catch(() => { });
+        }
+        if ((trade as any).quoteDocId && (trade as any).quoteDocId !== trade.id) {
+          await deleteDoc(doc(db, 'quotes', (trade as any).quoteDocId)).catch(() => { });
+        }
+        await dbService.deleteQuote(
+          targetDocId,
+          trade.companyName || trade.contractorName,
+          scope.projectId,
+          projectName,
+          scope.name,
+          trade.costCode || scope.costCode
+        );
       }
-
-      console.log(`[Delete Success] Permanently removed quote: ${tradeName}`);
     } catch (error: any) {
-      console.error("[ScopeItemCard] Delete error:", error);
-      alert("Failed to delete quote: " + error.message);
+      console.error('[ScopeItemCard] Delete error:', error);
+      alert('Failed to delete quote: ' + error.message);
     }
   };
 
@@ -410,8 +411,8 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
               <div className="flex items-center gap-1">
                 <span
                   className={`text-sm font-bold tracking-tight ${awardedTrade.quotedFigure > scope.budgetAmount
-                      ? 'text-rose-600'
-                      : 'text-emerald-600'
+                    ? 'text-rose-600'
+                    : 'text-emerald-600'
                     }`}
                 >
                   {formatCurrency(awardedTrade.quotedFigure)}
