@@ -1363,10 +1363,11 @@ export default function App() {
     return { updatedProjects, hasChanges: hasOverallChanges, lastQuote: lastIngestedQuote };
   }, []);
 
+  const latestQuotesRef = useRef<FirestoreQuoteRecord[]>([]);
+
   useEffect(() => {
     if (!db) return;
     const quotesCol = collection(db, 'quotes');
-    const latestQuotesRef = useRef<FirestoreQuoteRecord[]>([]);
     const unsubscribe = onSnapshot(quotesCol, (snapshot) => {
       const incomingQuotes: FirestoreQuoteRecord[] = [];
       const removedQuoteIds = new Set<string>();
@@ -1426,6 +1427,8 @@ export default function App() {
         }
       });
 
+      latestQuotesRef.current = incomingQuotes;
+
       setProjects((prevProjects) => {
         let currentWorkingProjects = prevProjects;
         let didRemove = false;
@@ -1475,6 +1478,7 @@ export default function App() {
       unsubscribe();
     };
   }, [applyQuotesListToProjects]);
+
   useEffect(() => {
     if (latestQuotesRef.current.length === 0 || projects.length === 0) return;
     const { updatedProjects, hasChanges } = applyQuotesListToProjects(latestQuotesRef.current, projects);
