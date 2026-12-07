@@ -87,29 +87,27 @@ export const dbService = {
     );
   },
 
-  async saveProject(project: Project): Promise<void> {
-    if (!db || !project || !project.id) return;
+  async saveProject(project: Project): Promise<boolean> {
+    if (!db || !project || !project.id) return false;
     try {
       const ref = doc(db, 'projects', project.id);
       await setDoc(ref, sanitizePayload(project), { merge: true });
+      return true;
     } catch (err) {
-      console.warn('[dbService] saveProject notice:', err);
+      console.error('[dbService] saveProject error:', err);
+      return false;
     }
   },
 
   async saveProjects(projects: Project[]): Promise<void> {
     if (!db || !projects || projects.length === 0) return;
-    try {
-      const batch = writeBatch(db);
-      for (const project of projects) {
-        if (!project.id) continue;
-        const ref = doc(db, 'projects', project.id);
-        batch.set(ref, sanitizePayload(project), { merge: true });
-      }
-      await batch.commit();
-    } catch (err) {
-      console.warn('[dbService] saveProjects notice:', err);
-    }
+    await Promise.allSettled(
+      projects
+        .filter((project) => Boolean(project && project.id))
+        .map((project) =>
+          setDoc(doc(db, 'projects', project.id), sanitizePayload(project), { merge: true })
+        )
+    );
   },
 
   // Contacts

@@ -945,21 +945,40 @@ export default function App() {
             }))
           }))
         }));
+
+        const nowMs = Date.now();
+        let mergedIds = new Set(sanitizedProjects.map((p) => p.id));
+
         setProjects((prevProjects) => {
           const prevMap = new Map(prevProjects.map((p) => [p.id, p]));
-          const merged = sanitizedProjects.map((remoteProj) => {
-            const localProj = prevMap.get(remoteProj.id);
-            if (!localProj) return remoteProj;
-            const localTime = localProj.updatedAt ? Date.parse(localProj.updatedAt) || 0 : 0;
-            const remoteTime = remoteProj.updatedAt ? Date.parse(remoteProj.updatedAt) || 0 : 0;
-            return localTime > remoteTime ? localProj : remoteProj;
+          const remoteIdSet = new Set(sanitizedProjects.map((p) => p.id));
+
+          // Keep any brand-new local projects created in the last 30s that haven't echoed from Firestore yet
+          const pendingLocalNew = prevProjects.filter((localProj) => {
+            if (remoteIdSet.has(localProj.id)) return false;
+            const createdMs = localProj.createdAt ? Date.parse(localProj.createdAt) || 0 : 0;
+            return createdMs > 0 && nowMs - createdMs < 30000;
           });
+
+          const merged = [
+            ...pendingLocalNew,
+            ...sanitizedProjects.map((remoteProj) => {
+              const localProj = prevMap.get(remoteProj.id);
+              if (!localProj) return remoteProj;
+              const localTime = localProj.updatedAt ? Date.parse(localProj.updatedAt) || 0 : 0;
+              const remoteTime = remoteProj.updatedAt ? Date.parse(remoteProj.updatedAt) || 0 : 0;
+              return localTime > remoteTime ? localProj : remoteProj;
+            })
+          ];
+
+          mergedIds = new Set(merged.map((p) => p.id));
           storageService.saveProjects(merged);
           return merged;
         });
+
         setActiveProjectId((currentId) => {
           if (!currentId) return null;
-          if (!remoteProjects.some((p) => p.id === currentId)) {
+          if (!mergedIds.has(currentId)) {
             storageService.saveActiveProjectId(null);
             return null;
           }
@@ -1772,13 +1791,25 @@ export default function App() {
     });
   };
 
-  const handleSaveProject = (projectData: Partial<Project>, templateType?: ProjectTemplateType) => {
+  const handleSaveProject = async (projectData: Partial<Project>, templateType?: ProjectTemplateType) => {
     const now = new Date().toISOString();
+    setIsProjectModalOpen(false);
+
     if (projectToEdit) {
+      const updatedTarget: Project = {
+        ...projectToEdit,
+        ...projectData,
+        updatedAt: now
+      };
       const updatedProjects = projects.map((p) =>
-        p.id === projectToEdit.id ? { ...p, ...projectData, updatedAt: now } : p
+        p.id === projectToEdit.id ? updatedTarget : p
       );
-      persistProjectsAndSync(updatedProjects, `Updated project "${projectData.name}"`);
+      setProjectToEdit(null);
+      setProjects(updatedProjects);
+      storageService.saveProjects(updatedProjects);
+      await dbService.saveProject(updatedTarget);
+      sheetsSyncService.saveBackToMasterSheet(updatedProjects, sheetsConfig);
+      showToast(`Updated project "${updatedTarget.name}"`);
     } else {
       const newScopes =
         templateType === 'blank'
@@ -1790,25 +1821,35 @@ export default function App() {
       const newProjId = `prj-${Date.now()}`;
       const newProject: Project = {
         id: newProjId,
-        name: projectData.name || 'New Construction Project',
-        code: projectData.code || `PRJ-${Date.now().toString().slice(-4)}`,
+        name: (projectData.name || 'New Construction Project').trim(),
+        code: (projectData.code || `PRJ-${Date.now().toString().slice(-4)}`).trim(),
         client: projectData.client || '',
         location: projectData.location || '',
         description: projectData.description || '',
-        targetBudget: projectData.targetBudget || 1000000,
+        targetBudget: Number(projectData.targetBudget) || 0,
         status: projectData.status || 'Tender Active',
+        driveLink: projectData.driveLink || '',
         createdAt: now,
         updatedAt: now,
         createdBy: currentUser?.name || 'Shanice',
         lastModifiedBy: currentUser?.name || 'Shanice',
-        scopes: newScopes
+        scopes: newScopes.map((s) => ({ ...s, projectId: newProjId }))
       };
+
       const updatedProjects = [newProject, ...projects];
-      persistProjectsAndSync(updatedProjects, `Created project "${newProject.name}" with ${newScopes.length} master scopes`);
+      setProjectToEdit(null);
+      setProjects(updatedProjects);
+      storageService.saveProjects(updatedProjects);
       handleSelectProject(newProjId);
+
+      const savedOk = await dbService.saveProject(newProject);
+      sheetsSyncService.saveBackToMasterSheet(updatedProjects, sheetsConfig);
+      showToast(
+        savedOk
+          ? `Created project "${newProject.name}" with ${newScopes.length} scopes`
+          : `Created "${newProject.name}" locally (check Firestore connection)`
+      );
     }
-    setIsProjectModalOpen(false);
-    setProjectToEdit(null);
   };
 
   const handleDuplicateProject = (project: Project) => {

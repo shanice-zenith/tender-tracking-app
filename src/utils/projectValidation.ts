@@ -8,14 +8,14 @@ export const isValidProjectName = (name: unknown): boolean => {
   const clean = name.trim();
 
   // Reject JS code injection, short junk names, and URLs
-  if (clean.length < 3 || clean.length > 80) return false;
-  if (/window\.|ppConfig|Object\.seal|document\.|<script|function\(/i.test(clean)) return false;
-  if (/^\.[a-zA-Z_0-9]+$/i.test(clean)) return false; // e.g., .gb_B
+  if (clean.length < 2 || clean.length > 120) return false;
+  if (/window\.|ppConfig|Object\.seal|document\.|<script|function\s*\(/i.test(clean)) return false;
+  if (/^\.[a-zA-Z_0-9]+$/i.test(clean)) return false;
   if (clean.startsWith('http://') || clean.startsWith('https://')) return false;
   if (/<[a-z][\s\S]*>/i.test(clean)) return false;
   if (/^deleteIsEnforced/i.test(clean)) return false;
   if (/\{createHTML/i.test(clean)) return false;
-  if (/=|\{|\}|;|\(|\)/.test(clean)) return false;
+  if (/=|\{|\}|;/.test(clean)) return false;
 
   const JUNK_NAMES = new Set([
     'active project',
@@ -29,7 +29,6 @@ export const isValidProjectName = (name: unknown): boolean => {
     'item description'
   ]);
   if (JUNK_NAMES.has(clean.toLowerCase())) return false;
-  if (isExampleOrMockTerm(clean)) return false;
 
   return true;
 };
@@ -174,8 +173,8 @@ export const sanitizeProject = (project: any): any => {
         return isValidContractorName(trade.companyName) && isValidContractorName(trade.contractorName);
       })
       .map((trade: any) => {
-        const cleanContractor = isValidContractorName(trade.contractorName) 
-          ? trade.contractorName.trim() 
+        const cleanContractor = isValidContractorName(trade.contractorName)
+          ? trade.contractorName.trim()
           : trade.companyName.trim();
         return {
           ...trade,
@@ -184,15 +183,15 @@ export const sanitizeProject = (project: any): any => {
           costCode: trade.costCode ? sanitizeCostCode(trade.costCode) : undefined,
           quoteBreakdown: Array.isArray(trade.quoteBreakdown)
             ? trade.quoteBreakdown.map((item: any) => {
-                let itemCode = item.costCode ? sanitizeCostCode(item.costCode) : 'unassigned';
-                if (!isDemolition && itemCode === '20020') {
-                  itemCode = finalScopeCostCode;
-                }
-                return {
-                  ...item,
-                  costCode: itemCode
-                };
-              })
+              let itemCode = item.costCode ? sanitizeCostCode(item.costCode) : 'unassigned';
+              if (!isDemolition && itemCode === '20020') {
+                itemCode = finalScopeCostCode;
+              }
+              return {
+                ...item,
+                costCode: itemCode
+              };
+            })
             : trade.quoteBreakdown
         };
       });
