@@ -170,115 +170,94 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
   const [isDeletingQuote, setIsDeletingQuote] = useState(false);
 
   const handleUpdateTrade = async (updatedTrade: TradeEntry) => {
-    const quote = updatedTrade;
-    const newStatus = updatedTrade.actionStatus;
-    try {
-      if (!db) throw new Error("Firestore database is not initialized");
-      await updateDoc(doc(db, "quotes", quote.id), { actionItemStatus: newStatus });
-      if (quote.quoteDocId && quote.quoteDocId !== quote.id) {
-        try {
-          await updateDoc(doc(db, "quotes", quote.quoteDocId), { actionItemStatus: newStatus });
-        } catch (_) { }
-      }
-    } catch (error: any) {
-      if (error?.code === 'not-found' || error?.message?.includes('No document to update') || error?.message?.includes('not found')) {
-        try {
-          await setDoc(doc(db, "quotes", quote.id), {
-            id: quote.id,
-            quoteDocId: quote.quoteDocId || quote.id,
-            companyName: quote.companyName || quote.contractorName,
-            contractorName: quote.contractorName || quote.companyName,
-            actionItemStatus: newStatus,
-            actionStatus: newStatus,
-            quotedFigure: quote.quotedFigure || 0,
-            amount: quote.quotedFigure || 0,
-            enteredAmount: quote.quotedFigure || 0,
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (innerErr: any) {
-          alert("Error updating: " + innerErr.message);
-          return;
-        }
-      } else {
-        alert("Error updating: " + error.message);
-        return;
-      }
-    }
-    // Also notify scope for non-quote field syncs (e.g. poSent, isAwarded)
-    const updatedTrades = scope.trades.map((t) => (t.id === updatedTrade.id ? updatedTrade : t));
+    const now = updatedTrade.updatedAt || new Date().toISOString();
+    const stampedTrade: TradeEntry = {
+      ...updatedTrade,
+      updatedAt: now
+    };
+
+    // 1. Update project scope state immediately so UI never lags or reverts
+    const updatedTrades = scope.trades.map((t) => (t.id === stampedTrade.id ? stampedTrade : t));
     onUpdateScope({
       ...scope,
       trades: updatedTrades
     });
+
+    // 2. Sync status, award, and PO Sent flags to any matching Firestore quote doc
+    if (db) {
+      const candidateIds = Array.from(
+        new Set(
+          [
+            stampedTrade.quoteDocId,
+            getTradeQuoteDocId(stampedTrade),
+            stampedTrade.id
+          ].filter((id): id is string => Boolean(id && id.trim()))
+        )
+      );
+
+      const quoteUpdatePayload = {
+        actionStatus: stampedTrade.actionStatus,
+        actionItemStatus: stampedTrade.actionStatus,
+        status: stampedTrade.actionStatus,
+        poSent: Boolean(stampedTrade.poSent),
+        isAwarded: Boolean(stampedTrade.isAwarded),
+        updatedAt: now
+      };
+
+      for (const docId of candidateIds) {
+        updateDoc(doc(db, 'quotes', docId), quoteUpdatePayload).catch(() => { });
+      }
+    }
   };
 
-  const handleDeleteTradeClick = async (trade: TradeEntry) => {
-    const tradeName = trade.companyName || trade.contractorName || 'this quote';
-    const isConfirmed = window.confirm(`Are you sure you want to permanently delete the quote from ${tradeName}?`);
-    if (!isConfirmed) return;
-
-    const targetDocId = (trade as any).quoteDocId || trade.id;
-
-    try {
-      // 1. Immediately remove the row from the scope and persist to Firestore projects + Master Sheet
-      const remainingTrades = (scope.trades || []).filter((t) => {
-        if (t.id === trade.id) return false;
-        if ((trade as any).quoteDocId && (t as any).quoteDocId === (trade as any).quoteDocId) return false;
-        return true;
-      });
-
-      onUpdateScope({
-        ...scope,
-        trades: remainingTrades
-      });
-
-      // 2. Permanently delete matching quote documents in Firestore `quotes` so live sync never re-adds them
-      if (db) {
-        if (trade.id) {
-          await deleteDoc(doc(db, 'quotes', trade.id)).catch(() => { });
-        }
-        if ((trade as any).quoteDocId && (trade as any).quoteDocId !== trade.id) {
-          await deleteDoc(doc(db, 'quotes', (trade as any).quoteDocId)).catch(() => { });
-        }
-        await dbService.deleteQuote(
-          targetDocId,
-          trade.companyName || trade.contractorName,
-          scope.projectId,
-          projectName,
-          scope.name,
-          trade.costCode || scope.costCode
-        );
-      }
-    } catch (error: any) {
-      console.error('[ScopeItemCard] Delete error:', error);
-      alert('Failed to delete quote: ' + error.message);
-    }
+  const handleDeleteTradeClick = (trade: TradeEntry) => {
+    setQuoteToDelete(trade);
   };
 
   const handleConfirmDeleteQuote = async () => {
     if (!quoteToDelete) return;
     setIsDeletingQuote(true);
 
-    const quote = quoteToDelete;
-    const quoteId = quoteToDelete.quoteDocId || quoteToDelete.id;
-    const companyName = quoteToDelete.companyName || quoteToDelete.contractorName;
+    const trade = quoteToDelete;
+    const targetDocId = trade.quoteDocId || getTradeQuoteDocId(trade) || trade.id;
+    const companyName = trade.companyName || trade.contractorName;
 
-    try {
-      if (!db) throw new Error("Firestore database is not initialized");
-      await deleteDoc(doc(db, "quotes", quote.id));
-      if (quote.quoteDocId && quote.quoteDocId !== quote.id) {
-        try {
-          await deleteDoc(doc(db, "quotes", quote.quoteDocId));
-        } catch (_) { }
-      }
-      // Scan and delete matching quote documents & synchronize backend
-      await dbService.deleteQuote(quoteId, companyName, scope.projectId);
-    } catch (dbErr: any) {
-      alert("Error updating: " + dbErr.message);
-    }
+    // 1. Remove from scope immediately (App.tsx records deletedQuoteIds & saves project)
+    const remainingTrades = (scope.trades || []).filter((t) => {
+      if (t.id === trade.id) return false;
+      if (trade.quoteDocId && t.quoteDocId === trade.quoteDocId) return false;
+      return true;
+    });
+
+    onUpdateScope({
+      ...scope,
+      trades: remainingTrades
+    });
 
     setIsDeletingQuote(false);
     setQuoteToDelete(null);
+
+    // 2. Permanently delete matching quote documents in Firestore `quotes`
+    if (db) {
+      try {
+        if (trade.id) {
+          await deleteDoc(doc(db, 'quotes', trade.id)).catch(() => { });
+        }
+        if (trade.quoteDocId && trade.quoteDocId !== trade.id) {
+          await deleteDoc(doc(db, 'quotes', trade.quoteDocId)).catch(() => { });
+        }
+        await dbService.deleteQuote(
+          targetDocId,
+          companyName,
+          scope.projectId,
+          projectName,
+          scope.name,
+          trade.costCode || scope.costCode
+        );
+      } catch (dbErr) {
+        console.warn('[ScopeItemCard] Delete quote notice:', dbErr);
+      }
+    }
   };
 
   return (

@@ -87,14 +87,26 @@ export const dbService = {
     );
   },
 
+  async saveProject(project: Project): Promise<void> {
+    if (!db || !project || !project.id) return;
+    try {
+      const ref = doc(db, 'projects', project.id);
+      await setDoc(ref, sanitizePayload(project), { merge: true });
+    } catch (err) {
+      console.warn('[dbService] saveProject notice:', err);
+    }
+  },
+
   async saveProjects(projects: Project[]): Promise<void> {
     if (!db || !projects || projects.length === 0) return;
     try {
+      const batch = writeBatch(db);
       for (const project of projects) {
         if (!project.id) continue;
         const ref = doc(db, 'projects', project.id);
-        await setDoc(ref, sanitizePayload(project), { merge: true });
+        batch.set(ref, sanitizePayload(project), { merge: true });
       }
+      await batch.commit();
     } catch (err) {
       console.warn('[dbService] saveProjects notice:', err);
     }

@@ -290,57 +290,39 @@ export const TradeRow: React.FC<TradeRowProps> = ({
     return null;
   }, [trade.quoteBreakdown, (trade as unknown as Record<string, unknown>).costCode]);
 
-  const handleStatusChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     e.stopPropagation();
     const newStatus = e.target.value as ActionItemStatus;
-    const updatedTrade: TradeEntry = {
+    onUpdateTrade({
       ...trade,
       actionStatus: newStatus,
-      poSent: newStatus === 'PO Approved' ? true : trade.poSent,
-      isAwarded: newStatus === 'PO Approved' ? true : trade.isAwarded,
       updatedAt: new Date().toISOString()
-    };
-
-    onUpdateTrade(updatedTrade);
-
-    const targetQuoteId = quote.quoteDocId || quote.id || effectiveQuoteDocId;
-    if (targetQuoteId && db) {
-      try {
-        await setDoc(doc(db, 'quotes', targetQuoteId), sanitizePayload({
-          actionStatus: newStatus,
-          actionItemStatus: newStatus,
-          poSent: updatedTrade.poSent,
-          isAwarded: updatedTrade.isAwarded,
-          updatedAt: new Date().toISOString()
-        }), { merge: true });
-      } catch (err) {
-        console.warn('Status update notice:', err);
-      }
-    }
+    });
   };
 
   const handleDeleteQuote = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (onDeleteTrade) {
-      onDeleteTrade(trade || (quote as any));
+      onDeleteTrade(trade);
     }
   };
 
   const handlePoToggle = () => {
-    const nextPo = !trade.poSent;
     onUpdateTrade({
       ...trade,
-      poSent: nextPo,
-      // If PO is sent, ensure status is at least PO Approved
-      actionStatus: nextPo && trade.actionStatus !== 'PO Approved' ? 'PO Approved' : trade.actionStatus
+      poSent: !trade.poSent,
+      updatedAt: new Date().toISOString()
     });
   };
 
-  const handleAwardToggle = () => {
+  const handleAwardToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
     onUpdateTrade({
       ...trade,
-      isAwarded: !trade.isAwarded
+      isAwarded: !trade.isAwarded,
+      updatedAt: new Date().toISOString()
     });
   };
 

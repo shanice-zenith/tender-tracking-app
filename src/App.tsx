@@ -945,8 +945,18 @@ export default function App() {
             }))
           }))
         }));
-        setProjects(sanitizedProjects);
-        storageService.saveProjects(sanitizedProjects);
+        setProjects((prevProjects) => {
+          const prevMap = new Map(prevProjects.map((p) => [p.id, p]));
+          const merged = sanitizedProjects.map((remoteProj) => {
+            const localProj = prevMap.get(remoteProj.id);
+            if (!localProj) return remoteProj;
+            const localTime = localProj.updatedAt ? Date.parse(localProj.updatedAt) || 0 : 0;
+            const remoteTime = remoteProj.updatedAt ? Date.parse(remoteProj.updatedAt) || 0 : 0;
+            return localTime > remoteTime ? localProj : remoteProj;
+          });
+          storageService.saveProjects(merged);
+          return merged;
+        });
         setActiveProjectId((currentId) => {
           if (!currentId) return null;
           if (!remoteProjects.some((p) => p.id === currentId)) {
@@ -1022,8 +1032,12 @@ export default function App() {
       const updatedScopes = [...(project.scopes || [])];
 
       matchingQuotes.forEach((quote) => {
-        const quoteKey = quote.id || `${(quote.companyName || '').toLowerCase()}_${quote.costCode || ''}`;
-        if ((project as any).deletedQuoteIds?.includes(quoteKey)) {
+        const cleanQuoteComp = (quote.companyName || quote.contractorName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const deletedIds: string[] = (project as any).deletedQuoteIds || [];
+        if (
+          (quote.id && deletedIds.includes(quote.id)) ||
+          (cleanQuoteComp && deletedIds.includes(`${cleanQuoteComp}_${quote.costCode || ''}`))
+        ) {
           return;
         }
         const tenderItemClean = (quote.trade || quote.tradeName || quote.tradeScope || quote.tenderItem || '').trim();
@@ -1040,42 +1054,60 @@ export default function App() {
 
         const templateInfo = findScopeTemplateByCostCode(costCode);
         const expectedScopeName = templateInfo ? templateInfo.scopeName : (quote.trade || quote.tenderItem || '');
+        const rawTradeClean = (quote.trade || quote.tradeScope || quote.tenderItem || '').toLowerCase().trim();
+        const normRaw = rawTradeClean.replace(/[^a-z0-9]/g, '');
+        const isValidRawName = Boolean(normRaw && normRaw !== 'generalscope' && normRaw !== 'unassignedscope');
+        const cleanCode = String(costCode || '').trim();
+        const hasSpecificCode = Boolean(cleanCode && !['20000', '99999', 'unassigned', '0'].includes(cleanCode));
 
-        let scopeIdx = updatedScopes.findIndex((s) => {
-          const sCode = String(s.costCode || getAccurateScopeCostCode(s.name) || '').trim();
-          const sNameClean = (s.name || '').toLowerCase().trim();
-          const rawTradeClean = (quote.trade || quote.tenderItem || '').toLowerCase().trim();
-          const expNameClean = (expectedScopeName || '').toLowerCase().trim();
+        // 1. Exact normalized scope name match first (handles all 46 Arkham Place forms)
+        let scopeIdx = isValidRawName
+          ? updatedScopes.findIndex((s) => (s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === normRaw)
+          : -1;
 
-          // 1. Exact or normalized match against the incoming form/trade name (Arkham Place forms)
-          const normS = sNameClean.replace(/[^a-z0-9]/g, '');
-          const normRaw = rawTradeClean.replace(/[^a-z0-9]/g, '');
-          if (normS && normRaw && (normS === normRaw || normS.includes(normRaw) || normRaw.includes(normS))) {
-            return true;
-          }
+        // 2. Primary scope cost code match on this project's actual scopes
+        if (scopeIdx === -1 && hasSpecificCode) {
+          scopeIdx = updatedScopes.findIndex((s) => {
+            const sCode = String(s.costCode || getAccurateScopeCostCode(s.name) || '').trim();
+            return sCode === cleanCode;
+          });
+        }
 
-          // 2. Match by canonical template scope name
-          if (expNameClean && (sNameClean === expNameClean || expNameClean.includes(sNameClean) || sNameClean.includes(expNameClean))) {
-            return true;
-          }
+        // 3. Sub-item cost code match on this project's actual scopes (e.g. 20040 inside Arkham's Demo/Excavation card)
+        if (scopeIdx === -1 && hasSpecificCode) {
+          scopeIdx = updatedScopes.findIndex((s) => {
+            const sCode = String(s.costCode || getAccurateScopeCostCode(s.name) || '').trim();
+            const specs = getTenderTemplateSpecs(s.name, sCode);
+            return specs.some((sp) => String(sp.costCode || '').trim() === cleanCode);
+          });
+        }
 
-          // 3. Match by specific cost code (ignoring generic 20000 / 99999 fallback codes)
-          if (costCode && costCode !== '20000' && costCode !== '99999' && costCode !== 'unassigned') {
-            return sCode === costCode;
-          }
-          return false;
-        });
+        // 4. Fallback substring / template scope name match
+        if (scopeIdx === -1) {
+          const expNameNorm = (expectedScopeName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          scopeIdx = updatedScopes.findIndex((s) => {
+            const normS = (s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (!normS) return false;
+            if (isValidRawName && normRaw.length >= 6 && (normS.includes(normRaw) || normRaw.includes(normS))) {
+              return true;
+            }
+            if (expNameNorm && expNameNorm.length >= 6 && (normS === expNameNorm || normS.includes(expNameNorm) || expNameNorm.includes(normS))) {
+              return true;
+            }
+            return false;
+          });
+        }
 
         if (scopeIdx === -1) {
           const targetPhase: PhaseId = (templateInfo as any)?.phaseId || '1A';
           const newScope: ScopeLineItem = {
             id: `scp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
             projectId: project.id,
-            name: expectedScopeName || 'General Scope',
+            name: (isValidRawName ? (quote.trade || quote.tenderItem) : expectedScopeName) || 'General Scope',
             costCode: costCode || '20000',
             phaseId: targetPhase,
             budgetAmount: enteredAmount,
-            description: `Tender package for ${expectedScopeName}`,
+            description: `Tender package for ${expectedScopeName || quote.trade || 'Scope'}`,
             trades: [],
             order: updatedScopes.length + 1,
             createdAt: new Date().toISOString()
@@ -1087,15 +1119,32 @@ export default function App() {
         }
 
         const targetScope = updatedScopes[scopeIdx];
+        if (typeof cleanQuoteComp === 'string' && cleanQuoteComp && Array.isArray((project as any).deletedQuoteIds)) {
+          if ((project as any).deletedQuoteIds.includes(`${cleanQuoteComp}_${targetScope.id}`)) {
+            return;
+          }
+        }
         const currentTrades = [...(targetScope.trades || [])];
-        // Helper to normalize contractor names
-        const cleanComp = (val: string) => (val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        // Helper to normalize contractor names (strips legal suffixes & punctuation)
+        const cleanComp = (val: string) =>
+          (val || '')
+            .toLowerCase()
+            .replace(/&/g, 'and')
+            .replace(/\b(inc|incorporated|ltd|limited|corp|corporation|llc|llp|lp|co)\.?\b/gi, '')
+            .replace(/[^a-z0-9]/g, '');
         const targetComp = cleanComp(companyName);
 
-        // 1. Locate trade row by matching either t.companyName or t.name
+        // Locate trade row safely without false-matching empty or short strings
         const tradeIdx = currentTrades.findIndex((t: any) => {
+          if (quote.id && (t.id === quote.id || t.quoteDocId === quote.id)) return true;
           const tName = cleanComp(t.companyName || t.name || t.contractorName || '');
-          return tName === targetComp || tName.includes(targetComp) || targetComp.includes(tName);
+          if (!tName || !targetComp) return false;
+          if (tName === targetComp) return true;
+          if (tName.length >= 6 && targetComp.length >= 6) {
+            return tName.includes(targetComp) || targetComp.includes(tName);
+          }
+          return false;
         });
 
         const newBreakdownItem: QuoteBreakdownItem = {
@@ -1317,6 +1366,7 @@ export default function App() {
   useEffect(() => {
     if (!db) return;
     const quotesCol = collection(db, 'quotes');
+    const latestQuotesRef = useRef<FirestoreQuoteRecord[]>([]);
     const unsubscribe = onSnapshot(quotesCol, (snapshot) => {
       const incomingQuotes: FirestoreQuoteRecord[] = [];
       const removedQuoteIds = new Set<string>();
@@ -1425,6 +1475,34 @@ export default function App() {
       unsubscribe();
     };
   }, [applyQuotesListToProjects]);
+  useEffect(() => {
+    if (latestQuotesRef.current.length === 0 || projects.length === 0) return;
+    const { updatedProjects, hasChanges } = applyQuotesListToProjects(latestQuotesRef.current, projects);
+    if (!hasChanges) return;
+
+    const getSignature = (list: Project[]) =>
+      JSON.stringify(
+        list.map((p) => [
+          p.id,
+          (p.scopes || []).map((s) => [
+            s.id,
+            (s.trades || []).map((t) => [
+              t.id,
+              t.companyName,
+              t.quotedFigure,
+              t.actionStatus,
+              t.attachedDocs?.length || 0,
+              t.quoteBreakdown?.length || 0
+            ])
+          ])
+        ])
+      );
+
+    if (getSignature(projects) !== getSignature(updatedProjects)) {
+      setProjects(updatedProjects);
+      storageService.saveProjects(updatedProjects);
+    }
+  }, [projects, applyQuotesListToProjects]);
 
   const handleLiveSheetsResync = useCallback(async () => {
     setIsSyncing(true);
