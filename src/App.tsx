@@ -52,7 +52,7 @@ import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firesto
 import { db } from './lib/firebase';
 import { persistQuoteAttachedDocsToFirestore, cleanupAllExpiredBlobDocumentsInFirestore, isDocExpired } from './services/fileUploadService';
 import { cleanupDuplicateAndMockScopesInFirestore } from './services/scopeCleanupService';
-import { findScopeTemplateByCostCode, getAccurateScopeCostCode, isQuoteMisassigned } from './data/tenderBreakdownTemplates';
+import { findScopeTemplateByCostCode, getAccurateScopeCostCode, getTenderTemplateSpecs, isQuoteMisassigned } from './data/tenderBreakdownTemplates';
 import { appsScriptService } from './services/appsScriptService';
 import { googleAuthService } from './services/googleAuthService';
 import { gmailApiService } from './services/gmailApiService';
