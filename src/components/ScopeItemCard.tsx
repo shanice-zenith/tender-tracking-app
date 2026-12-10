@@ -50,6 +50,7 @@ interface ScopeItemCardProps {
   onOpenTenderInvite?: (scope: ScopeLineItem) => void;
   onOpenTenderReminder?: (scope: ScopeLineItem) => void;
   onOpenRevisedEstimate?: (scope: ScopeLineItem) => void;
+  onOpenPlanUpdate?: (scope: ScopeLineItem) => void;
   onCancelScheduledEmail?: (scopeId: string, type: 'invitation' | 'reminder') => void;
 }
 
@@ -75,6 +76,7 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
   onOpenTenderInvite,
   onOpenTenderReminder,
   onOpenRevisedEstimate,
+  onOpenPlanUpdate,
   onCancelScheduledEmail,
 }) => {
   const [internalExpanded, setInternalExpanded] = useState(true);
@@ -416,7 +418,7 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
               <span>Add Quote</span>
             </button>
 
-            {(onOpenTenderInvite || onOpenTenderReminder || onOpenRevisedEstimate) && (
+            {(onOpenTenderInvite || onOpenTenderReminder || onOpenRevisedEstimate || onOpenPlanUpdate) && (
               <div className="relative">
                 <button
                   type="button"
@@ -490,6 +492,25 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
                           <div className="flex flex-col">
                             <span className="text-sm font-bold text-slate-800">Request Revised Estimate</span>
                             <span className="text-[10px] text-slate-500 font-medium">For previously invited or active quotes</span>
+                          </div>
+                        </button>
+                      )}
+
+                      {onOpenPlanUpdate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSendDropdownOpen(false);
+                            onOpenPlanUpdate(scope);
+                          }}
+                          className="flex items-center gap-3 w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="bg-indigo-100 p-1.5 rounded-md shrink-0">
+                            <FileText className="w-4 h-4 text-indigo-700" />
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-sm font-bold text-slate-800">Send Plan Updates &amp; Form</span>
+                            <span className="text-[10px] text-slate-500 font-medium">Notify trades of updated plans &amp; revisions</span>
                           </div>
                         </button>
                       )}

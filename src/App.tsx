@@ -88,6 +88,7 @@ import { QuoteBreakdownModal } from './components/QuoteBreakdownModal';
 import { TenderInviteModal } from './components/TenderInviteModal';
 import { TenderReminderModal } from './components/TenderReminderModal';
 import { TenderRevisedEstimateModal } from './components/TenderRevisedEstimateModal';
+import { TenderPlanUpdateModal } from './components/TenderPlanUpdateModal';
 import { PhaseCorrespondenceModal, PhaseCorrespondenceMode } from './components/PhaseCorrespondenceModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ImportValidationDrawer } from './components/ImportValidationDrawer';
@@ -270,6 +271,7 @@ export default function App() {
   const [activeScopeForInvite, setActiveScopeForInvite] = useState<ScopeLineItem | null>(null);
   const [activeScopeForReminder, setActiveScopeForReminder] = useState<ScopeLineItem | null>(null);
   const [activeScopeForRevisedEstimate, setActiveScopeForRevisedEstimate] = useState<ScopeLineItem | null>(null);
+  const [activeScopeForPlanUpdate, setActiveScopeForPlanUpdate] = useState<ScopeLineItem | null>(null);
   const [phaseCorrespondenceMode, setPhaseCorrespondenceMode] = useState<PhaseCorrespondenceMode>(null);
 
   const [isExportPoModalOpen, setIsExportPoModalOpen] = useState(false);
@@ -3579,18 +3581,6 @@ export default function App() {
                     </div>
                     <button
                       type="button"
-                      id="phase-menu-send-updated-plans-btn"
-                      onClick={() => {
-                        setIsPhaseActionsMenuOpen(false);
-                        setPhaseCorrespondenceMode('updated_plans_all');
-                      }}
-                      className="w-full text-left flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-slate-100 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-                    >
-                      <svg className="w-4 h-4 text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                      <span>Send Updated Plans &amp; Form (All Trades)</span>
-                    </button>
-                    <button
-                      type="button"
                       id="phase-menu-send-awarded-drawings-btn"
                       onClick={() => {
                         setIsPhaseActionsMenuOpen(false);
@@ -3932,6 +3922,9 @@ export default function App() {
                   onOpenRevisedEstimate={(scope) => {
                     setActiveScopeForRevisedEstimate(scope);
                   }}
+                  onOpenPlanUpdate={(scope) => {
+                    setActiveScopeForPlanUpdate(scope);
+                  }}
                   onCancelScheduledEmail={handleCancelScheduledEmail}
                 />
               ))}
@@ -4070,6 +4063,15 @@ export default function App() {
         project={activeProject}
         contacts={contacts}
         onClose={() => setPhaseCorrespondenceMode(null)}
+        onOpenSettings={() => setIsSheetsSyncOpen(true)}
+        onNotify={(msg) => showToast(msg)}
+      />
+      <TenderPlanUpdateModal
+        isOpen={!!activeScopeForPlanUpdate}
+        scope={activeScopeForPlanUpdate}
+        project={activeProject}
+        contacts={contacts}
+        onClose={() => setActiveScopeForPlanUpdate(null)}
         onOpenSettings={() => setIsSheetsSyncOpen(true)}
         onNotify={(msg) => showToast(msg)}
       />
