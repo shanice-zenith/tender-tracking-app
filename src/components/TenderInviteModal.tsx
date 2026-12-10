@@ -402,7 +402,7 @@ ${detailedScopeHtml}
 <strong>${senderHeader}</strong><br>
 ${senderRoleHtml}e. ${senderEmail}<br>
 w. ${senderWebsite}`;
-  }, [project, scope, tenderDeadline, driveLink, formLink, activeSender]);
+  }, [project, scope, tenderDeadline, driveLink, formLink, activeSender, includeDetailedScope, detailedScopeText]);
 
   // Plain Text Version
   const generatedPlainText = useMemo(() => {
@@ -457,7 +457,7 @@ Best Regards,
 ${senderHeader}
 ${senderRoleText}e. ${senderEmail}
 w. ${senderWebsite}`;
-  }, [project, scope, tenderDeadline, driveLink, formLink, activeSender]);
+  }, [project, scope, tenderDeadline, driveLink, formLink, activeSender, includeDetailedScope, detailedScopeText]);
 
   // Email subject line matching user requirement: Estimate Request: [Project Name] - [Scope Name]
   const emailSubject = project && scope ? `Estimate Request: ${project.name} - ${scope.name}` : '';
