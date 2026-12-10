@@ -929,9 +929,13 @@ export default function App() {
       .catch((err) => console.warn('[App] Scope cleanup notice:', err));
   }, []);
 
+  const hasLoadedFirestoreProjectsRef = useRef<boolean>(false);
+  const pendingProjectSaveTimestampsRef = useRef(new Map<string, number>());
+
   useEffect(() => {
     if (!currentUser) return;
     const unsubscribe = dbService.subscribeToProjects((remoteProjects) => {
+      hasLoadedFirestoreProjectsRef.current = true;
       if (remoteProjects && remoteProjects.length > 0) {
         const sanitizedProjects = remoteProjects.map((p) => ({
           ...p,
@@ -953,21 +957,24 @@ export default function App() {
           const prevMap = new Map(prevProjects.map((p) => [p.id, p]));
           const remoteIdSet = new Set(sanitizedProjects.map((p) => p.id));
 
-          // Keep any brand-new local projects created in the last 30s that haven't echoed from Firestore yet
+          // Only hold local state if the user explicitly clicked save in the last 8 seconds
           const pendingLocalNew = prevProjects.filter((localProj) => {
             if (remoteIdSet.has(localProj.id)) return false;
-            const createdMs = localProj.createdAt ? Date.parse(localProj.createdAt) || 0 : 0;
-            return createdMs > 0 && nowMs - createdMs < 30000;
+            const savedAtMs = pendingProjectSaveTimestampsRef.current.get(localProj.id) || 0;
+            return nowMs - savedAtMs < 8000;
           });
 
           const merged = [
             ...pendingLocalNew,
             ...sanitizedProjects.map((remoteProj) => {
+              const savedAtMs = pendingProjectSaveTimestampsRef.current.get(remoteProj.id) || 0;
               const localProj = prevMap.get(remoteProj.id);
-              if (!localProj) return remoteProj;
-              const localTime = localProj.updatedAt ? Date.parse(localProj.updatedAt) || 0 : 0;
-              const remoteTime = remoteProj.updatedAt ? Date.parse(remoteProj.updatedAt) || 0 : 0;
-              return localTime > remoteTime ? localProj : remoteProj;
+              if (localProj && nowMs - savedAtMs < 8000) {
+                const localTime = localProj.updatedAt ? Date.parse(localProj.updatedAt) || 0 : 0;
+                const remoteTime = remoteProj.updatedAt ? Date.parse(remoteProj.updatedAt) || 0 : 0;
+                if (localTime > remoteTime) return localProj;
+              }
+              return remoteProj;
             })
           ];
 
@@ -1449,9 +1456,11 @@ export default function App() {
       latestQuotesRef.current = incomingQuotes;
 
       setProjects((prevProjects) => {
+        if (!hasLoadedFirestoreProjectsRef.current || prevProjects.length === 0) {
+          return prevProjects;
+        }
         let currentWorkingProjects = prevProjects;
         let didRemove = false;
-
         if (removedQuoteIds.size > 0) {
           currentWorkingProjects = currentWorkingProjects.map((p) => {
             let scopesChanged = false;
@@ -1807,6 +1816,7 @@ export default function App() {
       setProjectToEdit(null);
       setProjects(updatedProjects);
       storageService.saveProjects(updatedProjects);
+      pendingProjectSaveTimestampsRef.current.set(updatedTarget.id, Date.now());
       await dbService.saveProject(updatedTarget);
       sheetsSyncService.saveBackToMasterSheet(updatedProjects, sheetsConfig);
       showToast(`Updated project "${updatedTarget.name}"`);
@@ -1842,6 +1852,7 @@ export default function App() {
       storageService.saveProjects(updatedProjects);
       handleSelectProject(newProjId);
 
+      pendingProjectSaveTimestampsRef.current.set(newProjId, Date.now());
       const savedOk = await dbService.saveProject(newProject);
       sheetsSyncService.saveBackToMasterSheet(updatedProjects, sheetsConfig);
       showToast(
@@ -1960,6 +1971,7 @@ export default function App() {
   const handleUpdateScope = (updatedScope: ScopeLineItem) => {
     if (!activeProject) return;
     const targetProjectId = activeProject.id;
+    pendingProjectSaveTimestampsRef.current.set(targetProjectId, Date.now());
     setProjects((prevProjects) => {
       const updatedProjects = prevProjects.map((p) => {
         if (p.id !== targetProjectId) return p;

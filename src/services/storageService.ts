@@ -18,7 +18,7 @@ const STORAGE_KEYS = {
 };
 
 // ================= In-Memory State for Bulk Data (Firestore-First) =================
-let inMemoryProjects: Project[] = INITIAL_PROJECTS;
+let inMemoryProjects: Project[] = [];
 let inMemoryScopes: ScopeLineItem[] = [];
 let inMemoryContacts: Contact[] = INITIAL_CONTACTS.filter(
   (c) => c && isValidContractorName(c.company || c.name)
@@ -36,7 +36,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
     localStorage.removeItem(STORAGE_KEYS.CONTACTS);
     localStorage.removeItem('tender_tracker_contacts_v1');
     localStorage.removeItem(STORAGE_KEYS.MASTER_SHEET_SNAPSHOT);
-  } catch (_) {}
+  } catch (_) { }
 }
 
 // ================= IndexedDB Storage Engine for Large Artifacts =================
@@ -113,14 +113,14 @@ if (typeof window !== 'undefined') {
       // Remove from localStorage to instantly reclaim several megabytes of storage quota!
       localStorage.removeItem(STORAGE_KEYS.MASTER_SHEET_SNAPSHOT);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // Hydrate in-memory cache from IndexedDB
   getFromIndexedDB(STORAGE_KEYS.MASTER_SHEET_SNAPSHOT).then((val) => {
     if (val && !inMemoryMasterSheetSnapshot) {
       inMemoryMasterSheetSnapshot = val;
     }
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 /**
@@ -196,8 +196,8 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.PROJECTS);
         localStorage.removeItem('tender_tracker_projects_v5');
       }
-    } catch (_) {}
-    return inMemoryProjects.length > 0 ? inMemoryProjects : INITIAL_PROJECTS;
+    } catch (_) { }
+    return inMemoryProjects;
   },
 
   saveProjects(projects: Project[]): void {
@@ -213,7 +213,7 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.PROJECTS);
         localStorage.removeItem('tender_tracker_projects_v5');
       }
-    } catch (_) {}
+    } catch (_) { }
   },
 
   getActiveProjectId(availableProjects?: Project[]): string | null {
@@ -226,7 +226,7 @@ export const storageService = {
         if (!exists) {
           try {
             localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROJECT_ID);
-          } catch (_) {}
+          } catch (_) { }
           return null;
         }
       }
@@ -265,7 +265,7 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.SCOPES);
         localStorage.removeItem('tender_tracker_scopes_v5');
       }
-    } catch (_) {}
+    } catch (_) { }
     return inMemoryScopes;
   },
 
@@ -278,7 +278,7 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.SCOPES);
         localStorage.removeItem('tender_tracker_scopes_v5');
       }
-    } catch (_) {}
+    } catch (_) { }
   },
 
   // ================= Contacts (In-Memory Only, Firestore Source of Truth) =================
@@ -288,7 +288,7 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.CONTACTS);
         localStorage.removeItem('tender_tracker_contacts_v1');
       }
-    } catch (_) {}
+    } catch (_) { }
     return inMemoryContacts;
   },
 
@@ -303,7 +303,7 @@ export const storageService = {
         localStorage.removeItem(STORAGE_KEYS.CONTACTS);
         localStorage.removeItem('tender_tracker_contacts_v1');
       }
-    } catch (_) {}
+    } catch (_) { }
   },
 
   // ================= Google Sheets Config =================
@@ -435,7 +435,7 @@ export const storageService = {
     } catch (e) {
       try {
         localStorage.removeItem(STORAGE_KEYS.MASTER_SHEET_SNAPSHOT);
-      } catch (_) {}
+      } catch (_) { }
       console.warn('Notice: Master sheet snapshot exceeds localStorage capacity; retained in IndexedDB and memory.');
     }
   },
