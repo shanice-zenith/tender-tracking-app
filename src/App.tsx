@@ -88,6 +88,7 @@ import { QuoteBreakdownModal } from './components/QuoteBreakdownModal';
 import { TenderInviteModal } from './components/TenderInviteModal';
 import { TenderReminderModal } from './components/TenderReminderModal';
 import { TenderRevisedEstimateModal } from './components/TenderRevisedEstimateModal';
+import { PhaseCorrespondenceModal, PhaseCorrespondenceMode } from './components/PhaseCorrespondenceModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ImportValidationDrawer } from './components/ImportValidationDrawer';
 import { AutoBudgetMappingDrawer } from './components/AutoBudgetMappingDrawer';
@@ -269,6 +270,7 @@ export default function App() {
   const [activeScopeForInvite, setActiveScopeForInvite] = useState<ScopeLineItem | null>(null);
   const [activeScopeForReminder, setActiveScopeForReminder] = useState<ScopeLineItem | null>(null);
   const [activeScopeForRevisedEstimate, setActiveScopeForRevisedEstimate] = useState<ScopeLineItem | null>(null);
+  const [phaseCorrespondenceMode, setPhaseCorrespondenceMode] = useState<PhaseCorrespondenceMode>(null);
 
   const [isExportPoModalOpen, setIsExportPoModalOpen] = useState(false);
   const [exportPoTargetProject, setExportPoTargetProject] = useState<Project | null>(null);
@@ -3570,7 +3572,36 @@ export default function App() {
               </button>
 
               {isPhaseActionsMenuOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-800">
+                <div className="absolute right-0 mt-2 w-80 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-800">
+                  <div className="py-1">
+                    <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-400 font-mono">
+                      Phase Correspondence ({currentPhaseInfo.code})
+                    </div>
+                    <button
+                      type="button"
+                      id="phase-menu-send-updated-plans-btn"
+                      onClick={() => {
+                        setIsPhaseActionsMenuOpen(false);
+                        setPhaseCorrespondenceMode('updated_plans_all');
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-slate-100 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <svg className="w-4 h-4 text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                      <span>Send Updated Plans &amp; Form (All Trades)</span>
+                    </button>
+                    <button
+                      type="button"
+                      id="phase-menu-send-awarded-drawings-btn"
+                      onClick={() => {
+                        setIsPhaseActionsMenuOpen(false);
+                        setPhaseCorrespondenceMode('drawings_awarded');
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <svg className="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+                      <span>Send Drawings Package (Awarded Trades)</span>
+                    </button>
+                  </div>
                   <div className="py-1">
                     <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">
                       Phase Management ({currentPhaseInfo.code})
@@ -4029,6 +4060,18 @@ export default function App() {
           setActiveScopeForBreakdown(null);
         }}
         onSaveTrade={handleSaveTradeFromBreakdown}
+      />
+      <PhaseCorrespondenceModal
+        mode={phaseCorrespondenceMode}
+        phaseId={activePhase}
+        phaseName={currentPhaseInfo?.name || `Phase ${activePhase}`}
+        phaseCode={currentPhaseInfo?.code || `PKG-${activePhase}`}
+        phaseScopes={currentPhaseScopes || []}
+        project={activeProject}
+        contacts={contacts}
+        onClose={() => setPhaseCorrespondenceMode(null)}
+        onOpenSettings={() => setIsSheetsSyncOpen(true)}
+        onNotify={(msg) => showToast(msg)}
       />
       <TenderInviteModal
         isOpen={!!activeScopeForInvite}
