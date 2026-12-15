@@ -293,6 +293,12 @@ export const storageService = {
   },
 
   saveContacts(contacts: Contact[]): void {
+    if (Array.isArray(contacts)) {
+      contacts = contacts.filter((c) => {
+        const cid = String(c?.id || '').trim();
+        return !cid.startsWith('c-auto-') && !cid.startsWith('cnt-');
+      });
+    }
     if (Array.isArray(contacts) && contacts.length > 0) {
       inMemoryContacts = contacts.filter(
         (c: Contact) => c && isValidContractorName(c.company || c.name)

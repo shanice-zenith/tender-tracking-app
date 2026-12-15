@@ -831,7 +831,7 @@ export const bulkImportExportService = {
           notes: grp.vendorNotes.join('; '),
           createdAt: now
         };
-        newContacts.push(contact);
+        void 0; /* Auto-contact creation disabled */
       } else if (grp.contactEmail && !contact.email) {
         contact.email = grp.contactEmail;
       }

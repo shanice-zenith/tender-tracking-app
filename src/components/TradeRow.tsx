@@ -479,7 +479,7 @@ export const TradeRow: React.FC<TradeRowProps> = ({
               >
           {!__resolveTradeDirectoryContact(trade, uniqueCompanies) && (
             <option value={__getSubmittedTradeLabel(trade)}>
-              {__getSubmittedTradeLabel(trade)}
+              {`${__getSubmittedTradeLabel(trade)} (Unlisted)`}
             </option>
           )}
                 {!trade.companyName && (

@@ -136,6 +136,7 @@ export const dbService = {
   },
 
   async saveContact(contact: Contact): Promise<void> {
+    if (contact?.id && (String(contact.id).startsWith('c-auto-') || String(contact.id).startsWith('cnt-'))) return;
     if (!db || !contact.id) return;
     try {
       await setDoc(doc(db, 'contacts', contact.id), sanitizePayload(contact), { merge: true });
@@ -145,6 +146,12 @@ export const dbService = {
   },
 
   async saveContacts(contacts: Contact[]): Promise<void> {
+    if (Array.isArray(contacts)) {
+      contacts = contacts.filter((c) => {
+        const cid = String(c?.id || '').trim();
+        return !cid.startsWith('c-auto-') && !cid.startsWith('cnt-');
+      });
+    }
     if (!db || !contacts || contacts.length === 0) return;
     try {
       for (const contact of contacts) {
