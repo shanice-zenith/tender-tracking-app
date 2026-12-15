@@ -170,7 +170,7 @@ export const sanitizeProject = (project: any): any => {
     const cleanTrades = (scope.trades || [])
       .filter((trade: any) => {
         if (!trade || typeof trade !== 'object') return false;
-        return isValidContractorName(trade.companyName) && isValidContractorName(trade.contractorName);
+        return isValidContractorName(trade.companyName) || isValidContractorName(trade.contractorName);
       })
       .map((trade: any) => {
         const cleanContractor = isValidContractorName(trade.contractorName)

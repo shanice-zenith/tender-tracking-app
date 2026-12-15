@@ -115,7 +115,7 @@ export const dbService = {
     if (!db) return [];
     try {
       const snap = await getDocs(collection(db, 'contacts'));
-      return snap.docs.map((d) => d.data() as Contact);
+      return snap.docs.map((d) => ({ ...(d.data() as Contact), id: (d.data() as any)?.id || d.id }));
     } catch (err) {
       console.warn('[dbService] fetchContacts notice:', err);
       return [];
@@ -128,7 +128,7 @@ export const dbService = {
     return onSnapshot(
       colRef,
       (snapshot) => {
-        const list = snapshot.docs.map((d) => d.data() as Contact);
+        const list = snapshot.docs.map((d) => ({ ...(d.data() as Contact), id: (d.data() as any)?.id || d.id }));
         callback(list);
       },
       (err) => console.warn('[dbService] subscribeToContacts notice:', err)

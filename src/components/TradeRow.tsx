@@ -39,6 +39,34 @@ import { doc, deleteDoc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { sanitizePayload } from '../services/databaseService';
 
+import { findMatchingContact } from '../utils/contactMatcher';
+
+function __getSubmittedTradeLabel(t: any): string {
+  const comp = String(t?.companyName || '').split(',')[0].trim();
+  const person = String(t?.contractorName || t?.name || '').split(',')[0].trim();
+  if (comp && comp.toLowerCase() !== 'subtrade contractor' && comp.toLowerCase() !== 'trade subcontractor') {
+    return comp;
+  }
+  if (person && person !== '- -') return person;
+  return comp || 'Unnamed Contractor';
+}
+
+function __resolveTradeDirectoryContact(t: any, list: any[]): any | null {
+  if (!t || !Array.isArray(list) || list.length === 0) return null;
+  const email = t.contactEmail || t.email || t.emailAddress || '';
+  return findMatchingContact(list, t.companyName, email, t.contractorName, t.contactId);
+}
+
+function __resolveTradeSelectId(t: any, list: any[]): string {
+  const match = __resolveTradeDirectoryContact(t, list);
+  return match?.id ? String(match.id) : '';
+}
+
+function __resolveTradeSelectCompany(t: any, list: any[]): string {
+  const match = __resolveTradeDirectoryContact(t, list);
+  return match?.company ? String(match.company) : __getSubmittedTradeLabel(t);
+}
+
 interface TradeRowProps {
   trade: TradeEntry;
   contacts: Contact[];
@@ -445,10 +473,15 @@ export const TradeRow: React.FC<TradeRowProps> = ({
             <div className="flex items-center gap-1.5">
               <select
                 id={`trade-contractor-select-${trade.id}`}
-                value={trade.companyName || ''}
+                value={__resolveTradeSelectCompany(trade, uniqueCompanies)}
                 onChange={handleCompanySelect}
                 className="w-full bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
               >
+          {!__resolveTradeDirectoryContact(trade, uniqueCompanies) && (
+            <option value={__getSubmittedTradeLabel(trade)}>
+              {__getSubmittedTradeLabel(trade)}
+            </option>
+          )}
                 {!trade.companyName && (
                   <option value="">Select Company...</option>
                 )}

@@ -37,7 +37,7 @@ import { formatScheduleDateDisplay } from '../services/scheduleQueueService';
 import { appsScriptService } from '../services/appsScriptService';
 import { googleAuthService } from '../services/googleAuthService';
 import { GoogleAuthButton } from './GoogleAuthButton';
-import { deduplicateContactsList } from '../utils/contactMatcher';
+import { deduplicateContactsList, findMatchingContact } from '../utils/contactMatcher';
 
 
 interface TenderInviteModalProps {
@@ -302,7 +302,7 @@ export const TenderInviteModal: React.FC<TenderInviteModalProps> = ({
   const recipientList = useMemo(() => {
     return selectedContactIds
       .map((id) => {
-        const contact = contacts.find((c) => c.id === id);
+        const contact = directoryContacts.find((c) => c.id === id) || contacts.find((c) => c.id === id);
         if (!contact) return null;
         const email = (customEmails[id] || contact.email || '').trim();
         return {
@@ -314,7 +314,7 @@ export const TenderInviteModal: React.FC<TenderInviteModalProps> = ({
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
-  }, [selectedContactIds, contacts, customEmails]);
+  }, [selectedContactIds, directoryContacts, contacts, customEmails]);
 
   const validEmails = useMemo(() => {
     return recipientList.filter((r) => r.hasEmail).map((r) => r.email);

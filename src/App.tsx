@@ -1,3 +1,5 @@
+import { INITIAL_CONTACTS } from './data/initialContacts';
+import { deduplicateContactsList as dedupContactsForInvite, findMatchingContact as matchDirectoryContact, normalizeCompanyKey as normInviteCompanyKey } from './utils/contactMatcher';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Building2,
@@ -338,6 +340,10 @@ export default function App() {
   };
 
   const persistProjectsAndSync = useCallback((updatedProjects: Project[], message?: string) => {
+    const nowTs = Date.now();
+    updatedProjects.forEach((p) => {
+      if (p?.id) pendingProjectSaveTimestampsRef.current.set(p.id, nowTs);
+    });
     setProjects(updatedProjects);
     storageService.saveProjects(updatedProjects);
     dbService.saveProjects(updatedProjects);
@@ -2385,8 +2391,10 @@ export default function App() {
         new Set(
           selectedContactIds
             .map((contactId) => {
-              const contact = updatedContacts.find((c) => c.id === contactId);
-              return (customEmails[contactId] || contact?.email || '').trim();
+              const mergedList = dedupContactsForInvite(updatedContacts).uniqueContacts;
+              const contact = mergedList.find((c) => c.id === contactId) || updatedContacts.find((c) => c.id === contactId);
+              const initMatch = contact ? matchDirectoryContact(INITIAL_CONTACTS, contact.company, '', contact.name, contactId) : null;
+              return (customEmails[contactId] || contact?.email || initMatch?.email || '').trim();
             })
             .filter((e) => e && e.includes('@') && e.toLowerCase() !== 'info@thezenithgroup.ca')
         )
@@ -2455,8 +2463,8 @@ export default function App() {
               id: `t-${scope.id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
               scopeId: scope.id,
               contactId: contact.id,
-              contractorName: contact.name,
-              companyName: contact.company,
+              contractorName: (contact.name || contact.company || 'Estimator').trim(),
+              companyName: (contact.company || contact.name || 'Subtrade').trim(),
               category: contact.category || (contact.trade_categories && contact.trade_categories[0]) || scope.name,
               quotedFigure: 0,
               currency: 'CAD',
@@ -2489,17 +2497,45 @@ export default function App() {
     }
 
     const targetScope = currentProjectScopes.find((s) => s.id === scopeId);
+    const mergedDirContacts = dedupContactsForInvite(updatedContacts).uniqueContacts;
     const resolvedRecipients: { contactId: string; email: string; name: string; company: string }[] = [];
+    const selectedWithoutEmail: { contactId: string; name: string; company: string }[] = [];
+
     selectedContactIds.forEach((contactId) => {
-      const contact = updatedContacts.find((c) => c.id === contactId);
-      const email = (customEmails[contactId] || contact?.email || '').trim();
-      if (email && email.includes('@')) {
+      const rawContact = updatedContacts.find((c) => c.id === contactId);
+      const mergedContact =
+        mergedDirContacts.find((c) => c.id === contactId) ||
+        (rawContact ? matchDirectoryContact(mergedDirContacts, rawContact.company, rawContact.email, rawContact.name, contactId) : null);
+      const initFallback =
+        (rawContact || mergedContact)
+          ? matchDirectoryContact(
+              INITIAL_CONTACTS,
+              mergedContact?.company || rawContact?.company,
+              '',
+              mergedContact?.name || rawContact?.name,
+              contactId
+            )
+          : null;
+
+      const company = (mergedContact?.company || rawContact?.company || initFallback?.company || '').trim();
+      const name = (mergedContact?.name || rawContact?.name || initFallback?.name || company).trim();
+      const email = (
+        customEmails[contactId] ||
+        mergedContact?.email ||
+        rawContact?.email ||
+        initFallback?.email ||
+        ''
+      ).trim();
+
+      if (email && email.includes("@")) {
         resolvedRecipients.push({
           contactId,
           email,
-          name: contact?.name || '',
-          company: contact?.company || ''
+          name,
+          company
         });
+      } else if (company || name) {
+        selectedWithoutEmail.push({ contactId, name, company: company || name });
       }
     });
 
@@ -2563,7 +2599,7 @@ export default function App() {
       const existingTrades = [...scope.trades];
       resolvedRecipients.forEach((recipient) => {
         const existingTradeIndex = existingTrades.findIndex(
-          (t) => (t.contactId && t.contactId === recipient.contactId) || t.companyName.toLowerCase() === recipient.company.toLowerCase()
+          (t) => (t.contactId && t.contactId === recipient.contactId) || (normInviteCompanyKey(t.companyName) !== '' && normInviteCompanyKey(t.companyName) === normInviteCompanyKey(recipient.company))
         );
         const dispatchNote: NoteItem = {
           id: `note-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
@@ -2585,8 +2621,8 @@ export default function App() {
             id: `t-${scope.id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
             scopeId: scope.id,
             contactId: recipient.contactId,
-            contractorName: recipient.name,
-            companyName: recipient.company,
+            contractorName: (recipient.name || recipient.company || 'Estimator').trim(),
+            companyName: (recipient.company || recipient.name || 'Subtrade').trim(),
             category: scope.name,
             quotedFigure: 0,
             currency: 'CAD',
@@ -2597,7 +2633,42 @@ export default function App() {
             hasBeenInvited: true,
             notes: [dispatchNote]
           };
-          existingTrades.push(newTrade);
+          existingTrades.push({
+            ...newTrade,
+            contactEmail: recipient.email
+          });
+        }
+      });
+
+      selectedWithoutEmail.forEach((pending) => {
+        const exists = existingTrades.some(
+          (t) =>
+            (t.contactId && t.contactId === pending.contactId) ||
+            (normInviteCompanyKey(t.companyName) !== '' &&
+              normInviteCompanyKey(t.companyName) === normInviteCompanyKey(pending.company))
+        );
+        if (!exists) {
+          existingTrades.push({
+            id: `t-${scope.id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+            scopeId: scope.id,
+            contactId: pending.contactId,
+            contractorName: (pending.name || pending.company || 'Estimator').trim(),
+            companyName: (pending.company || pending.name || 'Subtrade').trim(),
+            category: scope.name,
+            quotedFigure: 0,
+            currency: 'CAD',
+            attachedDocs: [],
+            actionStatus: 'Estimate Requested',
+            poSent: false,
+            isAwarded: false,
+            hasBeenInvited: true,
+            notes: [{
+              id: `note-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+              text: `Added to scope during tender invite batch on ${formattedDate} (email pending).`,
+              timestamp: now,
+              author: senderName || 'Zenith Estimating Team'
+            }]
+          });
         }
       });
 

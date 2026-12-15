@@ -452,7 +452,7 @@ export const masterSyncService = {
         const validTrades = (scope.trades || []).filter((trade: TradeEntry) => {
           const validCompany = isValidContractorName(trade.companyName);
           const validContractor = isValidContractorName(trade.contractorName);
-          const isValid = validCompany && validContractor;
+          const isValid = validCompany || validContractor;
 
           if (!isValid) {
             purgedCardsCount++;
