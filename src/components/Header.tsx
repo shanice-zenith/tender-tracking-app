@@ -29,6 +29,7 @@ import { GoogleLoginButton } from './GoogleAuthButton';
 import { googleAuthService } from '../services/googleAuthService';
 import { HeaderSyncBadge } from './HeaderSyncBadge';
 
+import { TeamTasksHeaderButton } from './TeamTasksDrawer';
 interface HeaderProps {
   project: Project;
   projects: Project[];
@@ -295,7 +296,8 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* 3. Contact Directory [COUNT] */}
-          <button
+          <TeamTasksHeaderButton variant="dark" />
+            <button
             id="header-contact-directory-btn"
             onClick={onOpenContactDirectory}
             className="inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition-colors cursor-pointer shadow-xs shrink-0 whitespace-nowrap"

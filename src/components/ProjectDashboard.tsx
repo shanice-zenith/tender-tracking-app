@@ -33,6 +33,7 @@ import { GoogleLoginButton } from './GoogleAuthButton';
 import { googleAuthService } from '../services/googleAuthService';
 import { HeaderSyncBadge } from './HeaderSyncBadge';
 
+import { TeamTasksHeaderButton } from './TeamTasksDrawer';
 interface ProjectDashboardProps {
   projects: Project[];
   contacts: Contact[];
@@ -267,6 +268,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
             </button>
 
             {/* Contact Directory [COUNT] */}
+            <TeamTasksHeaderButton variant="dark" />
             <button
               type="button"
               id="home-contact-directory-btn"

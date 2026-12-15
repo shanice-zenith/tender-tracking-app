@@ -90,6 +90,7 @@ import { QuoteBreakdownModal } from './components/QuoteBreakdownModal';
 import { TenderInviteModal } from './components/TenderInviteModal';
 import { TenderReminderModal } from './components/TenderReminderModal';
 import { TenderRevisedEstimateModal } from './components/TenderRevisedEstimateModal';
+import { TeamTasksSystem } from './components/TeamTasksDrawer';
 import { TenderPlanUpdateModal } from './components/TenderPlanUpdateModal';
 import { PhaseCorrespondenceModal, PhaseCorrespondenceMode } from './components/PhaseCorrespondenceModal';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -4198,6 +4199,16 @@ export default function App() {
         contacts={contacts}
         onClose={() => setActiveScopeForPlanUpdate(null)}
         onOpenSettings={() => setIsSheetsSyncOpen(true)}
+        onNotify={(msg) => showToast(msg)}
+      />
+      <TeamTasksSystem
+        projects={projects}
+        activeProject={activeProject}
+        activePhase={activePhase}
+        onNavigateToProjectScope={(projectId, phaseId) => {
+          handleSelectProject(projectId);
+          if (phaseId) setActivePhase(phaseId);
+        }}
         onNotify={(msg) => showToast(msg)}
       />
       <TenderInviteModal
