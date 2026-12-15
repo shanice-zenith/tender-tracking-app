@@ -53,8 +53,39 @@ function __getSubmittedTradeLabel(t: any): string {
 
 function __resolveTradeDirectoryContact(t: any, list: any[]): any | null {
   if (!t || !Array.isArray(list) || list.length === 0) return null;
-  const email = t.contactEmail || t.email || t.emailAddress || '';
-  return findMatchingContact(list, t.companyName, email, t.contractorName, t.contactId);
+  const rawComp = String(t.companyName || '').split(',')[0].trim();
+  const rawCompLower = rawComp.toLowerCase();
+
+  // 1. Exact company match in the dropdown list always wins so manual changes stick immediately
+  if (rawCompLower) {
+    const exactComp = list.find(
+      (c) => c && c.company && String(c.company).trim().toLowerCase() === rawCompLower
+    );
+    if (exactComp) return exactComp;
+  }
+
+  // 2. Explicit contactId match (only if companyName doesn't explicitly match a different company)
+  if (t.contactId) {
+    const byId = list.find((c) => c && String(c.id) === String(t.contactId));
+    if (byId) {
+      const idCompLower = String(byId.company || '').trim().toLowerCase();
+      const matchesOtherCompany =
+        rawCompLower &&
+        rawCompLower !== idCompLower &&
+        list.some((c) => c && c.company && String(c.company).trim().toLowerCase() === rawCompLower);
+      if (!matchesOtherCompany && (!rawCompLower || rawCompLower === idCompLower || Boolean(t.manuallyAssignedCompany))) {
+        return byId;
+      }
+    }
+  }
+
+  // 3. Fuzzy / brand match on companyName ONLY (e.g. "MAXGREEN" -> "MAXgreen Windows and Doors")
+  if (rawComp) {
+    const byCompanyOnly = findMatchingContact(list, rawComp, '', '', '');
+    if (byCompanyOnly) return byCompanyOnly;
+  }
+
+  return null;
 }
 
 function __resolveTradeSelectId(t: any, list: any[]): string {
@@ -474,7 +505,29 @@ export const TradeRow: React.FC<TradeRowProps> = ({
               <select
                 id={`trade-contractor-select-${trade.id}`}
                 value={__resolveTradeSelectCompany(trade, uniqueCompanies)}
-                onChange={handleCompanySelect}
+                onChange={(e) => {
+            const __val = e.target.value;
+            if (!__val) return;
+            const __pool = Array.isArray(uniqueCompanies) ? uniqueCompanies : [];
+            const __allContacts = typeof contacts !== 'undefined' && Array.isArray(contacts) ? contacts : __pool;
+            const __picked =
+              __pool.find((c: any) => c && String(c.id) === __val) ||
+              __pool.find((c: any) => c && c.company && String(c.company).trim().toLowerCase() === __val.trim().toLowerCase()) ||
+              __allContacts.find((c: any) => c && (String(c.id) === __val || (c.company && String(c.company).trim().toLowerCase() === __val.trim().toLowerCase())));
+            const __nextCompany = String(__picked?.company || __picked?.name || __val).trim();
+            const __nextPerson = String(__picked?.name || __picked?.company || trade?.contractorName || __nextCompany).trim();
+            const __nextEmail = String(__picked?.email || trade?.contactEmail || (trade as any)?.email || '').trim();
+            const __nextTradeUpdates: any = {
+              contactId: __picked?.id || '',
+              companyName: __nextCompany,
+              name: __nextCompany,
+              contractorName: __nextPerson,
+              ...(__nextEmail ? { contactEmail: __nextEmail, email: __nextEmail, emailAddress: __nextEmail } : {}),
+              manuallyAssignedCompany: true,
+              updatedAt: new Date().toISOString()
+            };
+            onUpdateTrade({ ...trade, ...__nextTradeUpdates });
+          }}
                 className="w-full bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
               >
           {!__resolveTradeDirectoryContact(trade, uniqueCompanies) && (

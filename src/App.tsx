@@ -1245,7 +1245,9 @@ export default function App() {
           const isDifferent =
             curTrade.quotedFigure !== resolvedFigure ||
             (!hasManualStatus && curTrade.actionStatus !== quoteStatus) ||
-            !existingBreakdowns.some((b: any) => b.costCode === costCode);
+            (existingBreakdowns.length === 0 && mergedBreakdowns.length > 0) ||
+            JSON.stringify(existingBreakdowns.map((b: any) => [b.itemDescription, Number(b.amount) || 0])) !==
+              JSON.stringify(mergedBreakdowns.map((b: any) => [b.itemDescription, Number(b.amount) || 0]));
 
           if (isDifferent) {
             projectScopesChanged = true;
@@ -1289,10 +1291,19 @@ export default function App() {
               });
             }
 
+            const existingCleanComp = String(curTrade.companyName || '').trim();
+            const hasRealExistingCompany =
+              Boolean((curTrade as any).manuallyAssignedCompany) ||
+              (existingCleanComp.length > 0 &&
+                !['subtrade contractor', 'trade subcontractor', 'unnamed contractor', 'subtrade', 'contractor'].includes(
+                  existingCleanComp.toLowerCase()
+                ));
+            const preservedCompany = hasRealExistingCompany ? existingCleanComp : companyName;
+
             currentTrades[tradeIdx] = {
               ...curTrade,
-              companyName: companyName,
-              name: (curTrade as any).name || companyName,
+              companyName: preservedCompany,
+              name: hasRealExistingCompany ? preservedCompany : ((curTrade as any).name || companyName),
               contractorName: curTrade.contractorName || companyName,
               quotedFigure: resolvedFigure,
               enteredAmount: resolvedFigure,
@@ -1979,6 +1990,49 @@ export default function App() {
   };
 
   const handleUpdateScope = (updatedScope: ScopeLineItem) => {
+    // __syncRenamedTradesToQuotes
+    try {
+      const prevScope = activeProject?.scopes?.find((s) => s.id === updatedScope.id);
+      (updatedScope.trades || []).forEach((ut) => {
+        const pt = prevScope?.trades?.find((x) => x.id === ut.id);
+        const companyChanged = Boolean(pt && pt.companyName !== ut.companyName);
+        if (companyChanged || (ut as any).manuallyAssignedCompany) {
+          const candidateIds = Array.from(
+            new Set([ut.id, ut.quoteDocId].filter((v): v is string => Boolean(v && String(v).trim())))
+          );
+          const knownQuoteIds = new Set((latestQuotesRef.current || []).map((q) => q.id));
+          if (latestQuotesRef.current && latestQuotesRef.current.length > 0) {
+            latestQuotesRef.current = latestQuotesRef.current.map((q) =>
+              candidateIds.includes(q.id)
+                ? {
+                    ...q,
+                    companyName: ut.companyName,
+                    contractorName: ut.contractorName || ut.companyName,
+                    ...(ut.contactId ? { contactId: ut.contactId } : {})
+                  }
+                : q
+            );
+          }
+          if (db && companyChanged) {
+            candidateIds
+              .filter((id) => knownQuoteIds.has(id))
+              .forEach((qDocId) => {
+                setDoc(
+                  doc(db, 'quotes', qDocId),
+                  {
+                    companyName: ut.companyName,
+                    contractorName: ut.contractorName || ut.companyName,
+                    ...(ut.contactId ? { contactId: ut.contactId } : {}),
+                    ...(ut.contactEmail ? { email: ut.contactEmail, emailAddress: ut.contactEmail } : {}),
+                    updatedAt: new Date().toISOString()
+                  },
+                  { merge: true }
+                ).catch(() => {});
+              });
+          }
+        }
+      });
+    } catch (_) {}
     if (!activeProject) return;
     const targetProjectId = activeProject.id;
     pendingProjectSaveTimestampsRef.current.set(targetProjectId, Date.now());
