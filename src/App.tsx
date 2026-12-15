@@ -3428,7 +3428,17 @@ export default function App() {
             contacts={contacts}
           />
         )}
-        <ProjectModal
+        <TeamTasksSystem
+        projects={projects}
+        activeProject={activeProject}
+        activePhase={activePhase}
+        onNavigateToProjectScope={(projectId, phaseId) => {
+          handleSelectProject(projectId);
+          if (phaseId) setActivePhase(phaseId);
+        }}
+        onNotify={(msg) => showToast(msg)}
+      />
+      <ProjectModal
           isOpen={isProjectModalOpen}
           projectToEdit={projectToEdit}
           onClose={() => {

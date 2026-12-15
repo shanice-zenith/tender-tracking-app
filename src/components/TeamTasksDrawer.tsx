@@ -319,7 +319,7 @@ export const TeamTasksSystem: React.FC<TeamTasksSystemProps> = ({
 </ul>
 ${descHtml}${notesHtml}
 <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:20px 0;">
-  <tr><td><a href="https://tenders.thezenithgroup.ca/" style="background:#374131;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold;font-size:14px;">📋 Open Zenith Tender Tracker</a></td></tr>
+  <tr><td><a href="https://tenders.thezenithgroup.ca/" style="background-color:#2563eb;background:#2563eb;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:4px;display:inline-block;font-weight:bold;font-size:14px;">📋 Open Zenith Tender Tracker</a></td></tr>
 </table>
 <p>Best Regards,</p><br><strong>${senderName.toUpperCase()}</strong><br>e. ${senderEmail}<br>w. thezenithgroup.ca`;
 
