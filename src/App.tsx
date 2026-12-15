@@ -3968,7 +3968,7 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-4">
-              {misassignedCount > 0 && selectedQuoteIds.length === 0 && (
+              {(false && (misassignedCount > 0 && selectedQuoteIds.length === 0)) && (
                 <div
                   id="misassigned-detected-banner"
                   className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs animate-in fade-in duration-150"
