@@ -1325,3 +1325,31 @@ Object.entries(ARKHAM_FORM_LINE_ITEM_SPECS).forEach(([scopeName, specs]) => {
     CANONICAL_TRADE_SCOPE_COST_CODES[scopeName] = specs[0].costCode;
   }
 });
+
+// Official Multi-Family / Single-Duplex Tender Package Breakdown naming aliases
+const EXTRA_ZENITH_SCOPE_ALIASES: Record<string, { code: string; cloneFrom?: string }> = {
+  'Flooring Material and Labour': { code: '21230', cloneFrom: 'Flooring Material & Labour' },
+  'Framing Material': { code: '20310', cloneFrom: 'Framing Materials' },
+  'Plumbing & Gas Rough-In & Final': { code: '20710', cloneFrom: 'Plumbing & Gas Rough In and Final' },
+  'Electrical Rough-In & Final': { code: '20810', cloneFrom: 'Electrical Rough-in and Final' },
+  'Building Envelope Seal': { code: '20430', cloneFrom: 'Window Sealant' },
+  'Cabinets & Built-ins': { code: '21420', cloneFrom: 'Cabinets & Built-Ins' },
+  'Light Fixtures': { code: '21520', cloneFrom: 'Lighting Fixtures' },
+  'Finishing Material': { code: '21550', cloneFrom: 'Finishing Materials' },
+  'Overhead Garage Door': { code: '21840', cloneFrom: 'Garage Overhead Door (OHD)' },
+  'Garage Overhead Door': { code: '21840', cloneFrom: 'Garage Overhead Door (OHD)' },
+  'Garage Entry Exterior Door': { code: '21830', cloneFrom: 'Garage Exterior Door' },
+  'Exterior Railing': { code: '20650', cloneFrom: 'Exterior Railings' },
+  'Exterior Flatwork': { code: '20207', cloneFrom: 'Exterior Flatwork (Sidewalk, Aprons, etc.)' },
+  'Shoring & Shotcrete': { code: '20050', cloneFrom: 'Shoring' },
+  'Structural Steel and Metal Work': { code: '20340', cloneFrom: 'Structural Steel' }
+};
+
+Object.entries(EXTRA_ZENITH_SCOPE_ALIASES).forEach(([aliasName, cfg]) => {
+  if (!CANONICAL_TRADE_SCOPE_COST_CODES[aliasName]) {
+    CANONICAL_TRADE_SCOPE_COST_CODES[aliasName] = cfg.code;
+  }
+  if (cfg.cloneFrom && TENDER_FORM_TEMPLATES[cfg.cloneFrom] && !TENDER_FORM_TEMPLATES[aliasName]) {
+    TENDER_FORM_TEMPLATES[aliasName] = TENDER_FORM_TEMPLATES[cfg.cloneFrom];
+  }
+});

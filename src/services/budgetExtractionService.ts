@@ -1,6 +1,14 @@
 import { Project, ScopeLineItem, PhaseId } from '../types';
 import { getAssignedCostCodesForScope } from './budgetAllocationService';
 import { extractTextFromPdf } from './pdfTextExtractor';
+import {
+  ZENITH_2026_COST_CODE_DESCRIPTIONS,
+  ZENITH_TIER1_CATEGORY_CODES,
+  inferZenithCostCodeFromDescription,
+  isSectionSubtotalOrHeaderLabel,
+  resolveTargetScopeForCostCode
+} from '../data/zenithMasterCostCodes';
+import { getAccurateScopeCostCode } from '../data/tenderBreakdownTemplates';
 
 export interface ExtractedBudgetReviewItem {
   id: string;
@@ -42,89 +50,116 @@ export interface BudgetExtractionResult {
   unmappedCount: number;
 }
 
-/**
- * Clean currency string to number ($42,000.00 -> 42000, ($15,000) -> -15000)
- */
 export function parseCurrencyAmount(str: string): number {
   if (!str) return 0;
-  const clean = str.replace(/[\$\s,]/g, '').trim();
-  if (!clean) return 0;
+  const clean = String(str).replace(/[\$\s,]/g, '').trim();
+  if (!clean || clean === '-' || clean === '--') return 0;
   if (clean.startsWith('(') && clean.endsWith(')')) {
     return -parseFloat(clean.slice(1, -1)) || 0;
   }
-  return parseFloat(clean) || 0;
+  const num = parseFloat(clean);
+  return Number.isFinite(num) ? num : 0;
 }
 
-/**
- * Regex extraction rule:
- * Parses text lines to identify 5-digit construction cost codes (/\b\d{5}\b/)
- * and pair each code with its corresponding dollar figure.
- */
+function splitCsvRow(text: string): string[] {
+  const result: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (inQuotes && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function extractCleanFiveDigitCode(raw: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.replace(/['"]/g, '').trim();
+  // Handle Excel float formatting like "20410.0" or hyphenated "20-410"
+  const floatClean = trimmed.replace(/^([1-3]\d{4})\.0+$/, '$1').replace(/^([1-3]\d)-(\d{3})$/, '$1$2');
+  const m = floatClean.match(/\b([1-3]\d{4})\b/);
+  return m ? m[1] : null;
+}
+
+export function getDefaultDescriptionForCostCode(costCode: string): string {
+  return ZENITH_2026_COST_CODE_DESCRIPTIONS[costCode] || `Cost Code ${costCode}`;
+}
+
 export function extractCostCodeAndAmountFromLine(
   line: string,
-  lineNumber: number = 1
+  _lineNumber: number = 1
 ): { costCode: string; description: string; amount: number } | null {
   if (!line || !line.trim()) return null;
 
-  // 1. Identify 5-digit cost code: /\b\d{5}\b/
-  const costCodeRegex = /\b([1-9]\d{4})\b/;
-  const codeMatch = line.match(costCodeRegex);
-  if (!codeMatch) return null;
+  // Normalize "20410.0" before scanning
+  const normalizedLine = line.replace(/\b([1-3]\d{4})\.0+\b/g, '$1');
+  const codeMatch = normalizedLine.match(/\b([1-3]\d{4})\b/);
+  const explicitCode = codeMatch ? codeMatch[1] : null;
 
-  const costCode = codeMatch[1];
-  const codeStartIndex = codeMatch.index ?? 0;
-  const codeEndIndex = codeStartIndex + costCode.length;
+  if (explicitCode && ZENITH_TIER1_CATEGORY_CODES.has(explicitCode)) {
+    return null; // Skip Tier-1 Category subtotal headers (10000, 20000, 20100, etc.)
+  }
 
-  // 2. Identify candidate dollar figure(s) on the same line
-  // We prefer explicit dollar amounts first: $42,000.00 or $42,000
-  const dollarRegex = /\$\s*\(?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\)?/g;
-  let amountMatch: RegExpExecArray | null;
   let amount = 0;
   let amountMatchedStr = '';
 
-  while ((amountMatch = dollarRegex.exec(line)) !== null) {
-    const val = parseCurrencyAmount(amountMatch[0]);
-    if (val !== 0) {
+  const dollarRegex = /\$\s*\(?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = dollarRegex.exec(normalizedLine)) !== null) {
+    const val = parseCurrencyAmount(m[0]);
+    if (val > 0) {
       amount = val;
-      amountMatchedStr = amountMatch[0];
+      amountMatchedStr = m[0];
       break;
     }
   }
 
-  // If no explicit $ found, look for standard formatted numbers: 42,000.00 or 42,000 or 42000.00
   if (amount === 0) {
-    // Look for comma-formatted number: 42,000 or 95,000.00
-    const commaNumRegex = /\b\(?([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?)\)?\b/g;
-    let commaMatch: RegExpExecArray | null;
-    while ((commaMatch = commaNumRegex.exec(line)) !== null) {
-      // Ensure we don't accidentally match the cost code itself
-      if (commaMatch[0] !== costCode) {
-        amount = parseCurrencyAmount(commaMatch[0]);
-        amountMatchedStr = commaMatch[0];
-        break;
+    const commaRegex = /\b\(?([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?)\)?\b/g;
+    while ((m = commaRegex.exec(normalizedLine)) !== null) {
+      if (m[0] !== explicitCode) {
+        const val = parseCurrencyAmount(m[0]);
+        if (val > 0) {
+          amount = val;
+          amountMatchedStr = m[0];
+          break;
+        }
       }
     }
   }
 
-  // If still no amount, look for decimal numbers (e.g. 42000.00) or trailing numeric column
   if (amount === 0) {
-    const decimalNumRegex = /\b([0-9]+\.[0-9]{2})\b/g;
-    let decMatch: RegExpExecArray | null;
-    while ((decMatch = decimalNumRegex.exec(line)) !== null) {
-      if (decMatch[0] !== costCode) {
-        amount = parseCurrencyAmount(decMatch[0]);
-        amountMatchedStr = decMatch[0];
-        break;
+    const decRegex = /\b([0-9]+\.[0-9]{2})\b/g;
+    while ((m = decRegex.exec(normalizedLine)) !== null) {
+      if (m[0] !== explicitCode) {
+        const val = parseCurrencyAmount(m[0]);
+        if (val > 0) {
+          amount = val;
+          amountMatchedStr = m[0];
+          break;
+        }
       }
     }
   }
 
-  // If line has CSV delimiters (e.g. 20020,Demolition,42000), check cell values
-  if (amount === 0 && line.includes(',')) {
-    const cells = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+  if (amount === 0 && normalizedLine.includes(',')) {
+    const cells = splitCsvRow(normalizedLine);
     for (let i = cells.length - 1; i >= 0; i--) {
       const cell = cells[i];
-      if (cell !== costCode && !cell.match(/^[1-9]\d{4}$/)) {
+      if (cell && cell !== explicitCode && !/^[1-3]\d{4}$/.test(cell)) {
         const val = parseCurrencyAmount(cell);
         if (val > 0) {
           amount = val;
@@ -135,131 +170,257 @@ export function extractCostCodeAndAmountFromLine(
     }
   }
 
-  // 3. Extract description: clean line of the cost code and amount
-  let desc = line;
-  // Remove the cost code
-  desc = desc.replace(new RegExp(`\\b${costCode}\\b`, 'g'), ' ');
-  // Remove the amount string
+  if (amount <= 0) return null;
+
+  let desc = normalizedLine;
+  if (explicitCode) {
+    desc = desc.replace(new RegExp(`\\b${explicitCode}\\b`, 'g'), ' ');
+  }
   if (amountMatchedStr) {
     desc = desc.replace(amountMatchedStr, ' ');
   }
-
-  // Clean remaining text of delimiters and symbols: |, -, —, :, ,, quotes, tabs
   desc = desc
     .replace(/[|—\-_:,"'#\t]/g, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/^(cost\s*code|code|csi|item\s*#?)\s*/i, '')
     .trim();
 
-  // Strip generic prefixes like "Cost Code", "Code", "Scope", "Account"
-  desc = desc.replace(/^(cost\s*code|code|csi|item\s*#?)\s*/i, '').trim();
+  if (isSectionSubtotalOrHeaderLabel(desc)) return null;
 
-  // Fallback description based on well-known standard CSI construction divisions if empty
+  const resolvedCode = explicitCode || inferZenithCostCodeFromDescription(desc);
+  if (!resolvedCode || ZENITH_TIER1_CATEGORY_CODES.has(resolvedCode)) return null;
+
   if (!desc || desc.length < 2) {
-    desc = getDefaultDescriptionForCostCode(costCode);
+    desc = getDefaultDescriptionForCostCode(resolvedCode);
   }
 
   return {
-    costCode,
+    costCode: resolvedCode,
     description: desc,
     amount
   };
 }
 
-/**
- * Standard industry CSI dictionary fallback for 5-digit construction codes
- */
-export function getDefaultDescriptionForCostCode(costCode: string): string {
-  const dictionary: Record<string, string> = {
-    '20020': 'Demolition Work',
-    '20040': 'Excavation & Backfill',
-    '20120': 'Water & Underground Services',
-    '20140': 'DSSP Trenching & Site Works',
-    '20150': 'DSSP Materials & Infrastructure',
-    '20202': 'Footing & Foundation Concrete',
-    '20300': 'Structural Steel & Metal Fabrication',
-    '20320': 'Framing Labour & Carpentry',
-    '20330': 'Framing Materials & Trusses',
-    '20340': 'Doors, Windows & Glazing',
-    '20360': 'Roofing & Waterproofing',
-    '20400': 'Plumbing, Drainage & Fixtures',
-    '20420': 'HVAC & Mechanical Systems',
-    '20440': 'Electrical, Low Voltage & Fire Alarm',
-    '20500': 'Drywall, Taping & Insulation',
-    '20600': 'Interior Finishes & Flooring',
-    '20700': 'Exterior Cladding & Stucco',
-    '20800': 'Landscaping, Paving & Flatwork'
-  };
+// Structured CSV Table Parser: handles both 5-digit coded budgets AND description-only multi-column budgets
+function extractStructuredCsvBudgetRows(
+  rawCsv: string
+): { costCode: string; description: string; amount: number; rawLine: number; rawText: string }[] {
+  const lines = rawCsv.split(/\r\n|\n|\r/);
+  if (lines.length < 2) return [];
 
-  return dictionary[costCode] || `Cost Code ${costCode}`;
+  const grid = lines.map((l) => splitCsvRow(l));
+
+  // Locate header row within first 30 rows if present
+  let headerRowIdx = -1;
+  let codeCol = -1;
+  let descCol = -1;
+  let amountCols: number[] = [];
+
+  for (let r = 0; r < Math.min(30, grid.length); r++) {
+    const row = grid[r];
+    if (!row || row.length < 2) continue;
+    const norm = row.map((c) => c.toLowerCase().replace(/\s+/g, ' ').trim());
+
+    const hasBudgetHeader = norm.some((h) =>
+      /\b(budget|allocated|amount|total|original)\b/.test(h) && !h.includes('variance') && !h.includes('actual')
+    );
+    const hasCodeOrDescHeader = norm.some((h) =>
+      /\b(cost\s*code|code|description|item|scope)\b/.test(h)
+    );
+
+    if (hasBudgetHeader || (r === 0 && hasCodeOrDescHeader)) {
+      headerRowIdx = r;
+      const revTotalCols: number[] = [];
+      const revUnitCols: number[] = [];
+      const origTotalCols: number[] = [];
+      const genericBudgetCols: number[] = [];
+
+      norm.forEach((h, idx) => {
+        if (!h) return;
+        if (codeCol === -1 && (h.includes('cost code') || h === 'code' || h.includes('csi'))) {
+          codeCol = idx;
+        } else if (descCol === -1 && (h.includes('desc') || h.includes('item') || h.includes('scope') || h.includes('tender form'))) {
+          descCol = idx;
+        }
+        if (h.includes('variance') || h.includes('actual') || h.includes('note') || h.includes('#value')) {
+          return;
+        }
+        const isRev = /rev\.?\s*\d|revised/.test(h);
+        const isTotal = /total|4\s*units|units\s+total/.test(h);
+        const isPerUnit = /per\s+unit|\bunit\b/.test(h) && !isTotal;
+
+        if (isRev && isTotal) revTotalCols.push(idx);
+        else if (isRev && !isPerUnit) revTotalCols.push(idx);
+        else if (isTotal) origTotalCols.push(idx);
+        else if (isRev && isPerUnit) revUnitCols.push(idx);
+        else if (/budget|allocated|amount|target|figure/.test(h)) genericBudgetCols.push(idx);
+      });
+
+      // Prefer Revised Budget -> Original Budget (fall back row-by-row if Revised cell is empty!)
+      amountCols = [...revTotalCols, ...genericBudgetCols, ...origTotalCols, ...revUnitCols];
+      break;
+    }
+  }
+
+  const out: { costCode: string; description: string; amount: number; rawLine: number; rawText: string }[] = [];
+  const startRow = headerRowIdx >= 0 ? headerRowIdx + 1 : 0;
+
+  for (let r = startRow; r < grid.length; r++) {
+    const cells = grid[r];
+    if (!cells || cells.every((c) => !c)) continue;
+
+    // Skip embedded secondary header rows
+    const joinedLower = cells.join(' ').toLowerCase();
+    if (/\bcost\s*code\b.*\b(description|budget|allocated)\b/.test(joinedLower)) continue;
+
+    // 1. Find 5-digit code in codeCol or any non-currency column
+    let foundCode: string | null = null;
+    let foundCodeCol = -1;
+    if (codeCol >= 0 && cells[codeCol]) {
+      foundCode = extractCleanFiveDigitCode(cells[codeCol]);
+      if (foundCode) foundCodeCol = codeCol;
+    }
+    if (!foundCode) {
+      for (let c = 0; c < Math.min(3, cells.length); c++) {
+        const cell = cells[c];
+        if (!cell || cell.includes('$') || cell.includes(',')) continue;
+        if (/^\(?\s*[1-3]\d{4}(?:\.0+)?\s*\)?$/.test(cell.trim())) {
+          foundCode = extractCleanFiveDigitCode(cell);
+          foundCodeCol = c;
+          break;
+        }
+      }
+    }
+
+    if (foundCode && ZENITH_TIER1_CATEGORY_CODES.has(foundCode)) {
+      continue; // Skip Tier-1 Category Header rows
+    }
+
+    // 2. Find best description cell
+    let desc = '';
+    if (descCol >= 0 && cells[descCol] && descCol !== foundCodeCol) {
+      desc = cells[descCol].trim();
+    }
+    if (!desc) {
+      for (let c = 0; c < cells.length; c++) {
+        if (c === foundCodeCol || amountCols.includes(c)) continue;
+        const val = (cells[c] || '').trim();
+        if (!val || val.startsWith('*')) continue;
+        if (/[a-zA-Z]{3,}/.test(val) && parseCurrencyAmount(val) === 0) {
+          desc = val;
+          break;
+        }
+      }
+    }
+
+    // Check if col 0 or desc is a TOTAL / Section Subtotal row
+    const col0 = (cells[0] || '').trim();
+    if (isSectionSubtotalOrHeaderLabel(col0) && (!desc || isSectionSubtotalOrHeaderLabel(desc))) {
+      continue;
+    }
+    if (desc && isSectionSubtotalOrHeaderLabel(desc)) {
+      continue;
+    }
+    // Skip blank-label subtotal rows (e.g. row with empty col 0 & empty col 1 and just a section sum in col 3)
+    if (!foundCode && !desc) {
+      continue;
+    }
+
+    // 3. Extract amount from preferred amountCols (first non-zero in priority order), or scan right-to-left
+    let amount = 0;
+    if (amountCols.length > 0) {
+      for (const ac of amountCols) {
+        if (ac < cells.length && cells[ac]) {
+          const v = parseCurrencyAmount(cells[ac]);
+          if (v > 0) {
+            amount = v;
+            break;
+          }
+        }
+      }
+    } else {
+      for (let c = cells.length - 1; c >= 0; c--) {
+        if (c === foundCodeCol) continue;
+        const cell = cells[c];
+        if (!cell || /^[1-3]\d{4}$/.test(cell.trim())) continue;
+        const v = parseCurrencyAmount(cell);
+        if (v > 0) {
+          amount = v;
+          break;
+        }
+      }
+    }
+
+    if (amount <= 0) continue;
+
+    const finalCode = foundCode || inferZenithCostCodeFromDescription(desc);
+    if (!finalCode || ZENITH_TIER1_CATEGORY_CODES.has(finalCode)) continue;
+
+    out.push({
+      costCode: finalCode,
+      description: desc || getDefaultDescriptionForCostCode(finalCode),
+      amount,
+      rawLine: r + 1,
+      rawText: lines[r]
+    });
+  }
+
+  return out;
 }
 
-/**
- * Builds a fast lookup table linking cost codes to scope packages in the active project.
- */
 export function buildScopeCostCodeMap(project: Project): {
   codeToScopeId: Map<string, string>;
   scopeIdToAssignedCodes: Map<string, Set<string>>;
 } {
   const codeToScopeId = new Map<string, string>();
   const scopeIdToAssignedCodes = new Map<string, Set<string>>();
-
   const scopes = project.scopes || [];
 
-  // Pass 1: Direct costCode property and Itemized Tender Form specs
+  // Pass 1: Register every scope's primary canonical cost code FIRST so secondary sub-codes never hijack primary owners
   scopes.forEach((scope) => {
     const assignedSet = new Set<string>();
-    const { costCodes } = getAssignedCostCodesForScope(scope);
+    const direct = (scope.costCode || '').trim();
+    const accurate = getAccurateScopeCostCode(scope.name);
+    const primary = (direct && direct !== '20000' && direct !== 'unassigned') ? direct : accurate;
 
-    costCodes.forEach((code) => {
-      const normalized = code.trim();
-      assignedSet.add(normalized);
-      if (!codeToScopeId.has(normalized)) {
-        codeToScopeId.set(normalized, scope.id);
-      }
-    });
-
-    if (scope.costCode?.trim()) {
-      const directCode = scope.costCode.trim();
-      assignedSet.add(directCode);
-      if (!codeToScopeId.has(directCode)) {
-        codeToScopeId.set(directCode, scope.id);
+    if (primary) {
+      assignedSet.add(primary);
+      if (!codeToScopeId.has(primary)) {
+        codeToScopeId.set(primary, scope.id);
       }
     }
-
     scopeIdToAssignedCodes.set(scope.id, assignedSet);
   });
 
-  // Pass 2: Fuzzy keyword/name matching for well-known construction trades
+  // Pass 2: Register template breakdown sub-codes without overwriting primary owners
   scopes.forEach((scope) => {
-    const lowerName = scope.name.toLowerCase();
+    const assignedSet = scopeIdToAssignedCodes.get(scope.id) || new Set<string>();
+    const { costCodes } = getAssignedCostCodesForScope(scope);
+    costCodes.forEach((c) => {
+      const norm = c.trim();
+      if (!norm) return;
+      assignedSet.add(norm);
+      if (!codeToScopeId.has(norm)) {
+        codeToScopeId.set(norm, scope.id);
+      }
+    });
+    scopeIdToAssignedCodes.set(scope.id, assignedSet);
+  });
 
-    if (lowerName.includes('demolition') && !codeToScopeId.has('20020')) {
-      codeToScopeId.set('20020', scope.id);
-    }
-    if ((lowerName.includes('excavation') || lowerName.includes('earthwork') || lowerName.includes('backfill')) && !codeToScopeId.has('20040')) {
-      codeToScopeId.set('20040', scope.id);
-    }
-    if ((lowerName.includes('water') || lowerName.includes('offsite')) && !codeToScopeId.has('20120')) {
-      codeToScopeId.set('20120', scope.id);
-    }
-    if ((lowerName.includes('dssp') || lowerName.includes('civil') || lowerName.includes('site work')) && !codeToScopeId.has('20140')) {
-      codeToScopeId.set('20140', scope.id);
-    }
-    if ((lowerName.includes('dssp') || lowerName.includes('material')) && !codeToScopeId.has('20150')) {
-      codeToScopeId.set('20150', scope.id);
-    }
-    if ((lowerName.includes('framing labour') || (lowerName.includes('framing') && lowerName.includes('labour'))) && !codeToScopeId.has('20320')) {
-      codeToScopeId.set('20320', scope.id);
+  // Pass 3: Register all remaining 2026 Master Cost Codes via Zenith Sub-Code Rollup Chain
+  Object.keys(ZENITH_2026_COST_CODE_DESCRIPTIONS).forEach((code) => {
+    if (!codeToScopeId.has(code)) {
+      const target = resolveTargetScopeForCostCode(scopes, code, ZENITH_2026_COST_CODE_DESCRIPTIONS[code]);
+      if (target) {
+        codeToScopeId.set(code, target.id);
+        scopeIdToAssignedCodes.get(target.id)?.add(code);
+      }
     }
   });
 
   return { codeToScopeId, scopeIdToAssignedCodes };
 }
 
-/**
- * Maps raw extracted cost code items against active Scope Packages in the project,
- * aggregates multi-code targets, and prepares the visual reconciliation review data.
- */
 export function processExtractedBudgetItems(
   rawRows: { costCode: string; description: string; amount: number; rawLine?: number; rawText?: string }[],
   project: Project,
@@ -267,33 +428,30 @@ export function processExtractedBudgetItems(
   sourceFileType: 'PDF' | 'CSV' | 'TEXT'
 ): BudgetExtractionResult {
   const scopes = project.scopes || [];
+  const { codeToScopeId } = buildScopeCostCodeMap(project);
   const scopeMap = new Map<string, ScopeLineItem>();
   scopes.forEach((s) => scopeMap.set(s.id, s));
 
-  const { codeToScopeId } = buildScopeCostCodeMap(project);
+  const items: ExtractedBudgetReviewItem[] = rawRows.map((r, idx) => {
+    // Context-aware resolution handles shared codes (21510 Sinks vs Plumbing Fixtures, 21240 Flooring Labour, 21560 Lockout vs Shelving)
+    const smartScope =
+      resolveTargetScopeForCostCode(scopes, r.costCode, r.description) ||
+      (codeToScopeId.has(r.costCode) ? scopeMap.get(codeToScopeId.get(r.costCode)!) : undefined);
 
-  // Group raw rows by unique 5-digit code or treat each row as an item
-  const items: ExtractedBudgetReviewItem[] = [];
-
-  rawRows.forEach((r, idx) => {
-    const mappedScopeId = codeToScopeId.get(r.costCode);
-    const mappedScope = mappedScopeId ? scopeMap.get(mappedScopeId) : undefined;
-
-    items.push({
+    return {
       id: `extracted-${idx}-${r.costCode}`,
       costCode: r.costCode,
       description: r.description || getDefaultDescriptionForCostCode(r.costCode),
       amount: r.amount,
-      mappedScopeId: mappedScope?.id,
-      mappedScopeName: mappedScope?.name,
-      mappedPhaseId: mappedScope?.phaseId,
-      status: mappedScope ? 'Mapped' : 'Unmapped',
+      mappedScopeId: smartScope?.id,
+      mappedScopeName: smartScope?.name,
+      mappedPhaseId: smartScope?.phaseId,
+      status: smartScope ? 'Mapped' : 'Unmapped',
       rawText: r.rawText,
       rawLine: r.rawLine ?? idx + 1
-    });
+    };
   });
 
-  // Aggregate multi-code budget amounts per Scope Package
   const scopeToItemsMap = new Map<string, ExtractedBudgetReviewItem[]>();
   items.forEach((item) => {
     if (item.mappedScopeId) {
@@ -305,12 +463,10 @@ export function processExtractedBudgetItems(
   });
 
   const scopeAggregations: ScopeBudgetAggregation[] = [];
-
   scopes.forEach((scope) => {
     const matched = scopeToItemsMap.get(scope.id);
     if (matched && matched.length > 0) {
-      // Sum all matching extracted amounts (Multi-Code Aggregation)
-      const newTarget = matched.reduce((sum, item) => sum + item.amount, 0);
+      const newTarget = Math.round(matched.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
       const oldTarget = scope.budgetAmount || 0;
       const codes = Array.from(new Set(matched.map((m) => m.costCode)));
 
@@ -328,14 +484,10 @@ export function processExtractedBudgetItems(
   });
 
   const totalExtractedBudget = items.reduce((sum, item) => sum + item.amount, 0);
-  const totalMappedBudget = items
-    .filter((item) => item.status === 'Mapped')
-    .reduce((sum, item) => sum + item.amount, 0);
+  const totalMappedBudget = items.filter((i) => i.status === 'Mapped').reduce((sum, i) => sum + i.amount, 0);
   const totalUnmappedBudget = totalExtractedBudget - totalMappedBudget;
-
   const oldProjectTargetBudget = scopes.reduce((sum, s) => sum + (s.budgetAmount || 0), 0);
-  
-  // Calculate new project target budget: existing budgets for untouched scopes + new target budgets for mapped scopes
+
   const updatedScopeBudgets = new Map<string, number>();
   scopes.forEach((s) => updatedScopeBudgets.set(s.id, s.budgetAmount || 0));
   scopeAggregations.forEach((sa) => updatedScopeBudgets.set(sa.scopeId, sa.newTargetBudget));
@@ -358,21 +510,13 @@ export function processExtractedBudgetItems(
   };
 }
 
-/**
- * Main entry point: Parses an uploaded PDF or CSV/text file, runs regex cost code extraction,
- * and produces the Visual Reconciliation Preview data.
- */
-export async function parseBudgetFile(
-  file: File,
-  project: Project
-): Promise<BudgetExtractionResult> {
+export async function parseBudgetFile(file: File, project: Project): Promise<BudgetExtractionResult> {
   const fileName = file.name;
   const isPdf = fileName.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
   const isCsv = fileName.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
+  const fileType: 'PDF' | 'CSV' | 'TEXT' = isPdf ? 'PDF' : isCsv ? 'CSV' : 'TEXT';
 
   let rawText = '';
-  let fileType: 'PDF' | 'CSV' | 'TEXT' = isPdf ? 'PDF' : isCsv ? 'CSV' : 'TEXT';
-
   if (isPdf) {
     const arrayBuffer = await file.arrayBuffer();
     rawText = await extractTextFromPdf(arrayBuffer);
@@ -383,70 +527,79 @@ export async function parseBudgetFile(
   return parseBudgetText(rawText, project, fileName, fileType);
 }
 
-/**
- * Parses raw text lines using regex /\b\d{5}\b/ and pairs with amounts.
- */
 export function parseBudgetText(
   rawText: string,
   project: Project,
-  sourceFileName: string = 'Budget_Schedule.txt',
+  sourceFileName: string = 'Budget_Schedule.csv',
   sourceFileType: 'PDF' | 'CSV' | 'TEXT' = 'TEXT'
 ): BudgetExtractionResult {
-  const lines = rawText.split(/\r\n|\n|\r/);
-  const rawRows: { costCode: string; description: string; amount: number; rawLine?: number; rawText?: string }[] = [];
+  let rawRows: { costCode: string; description: string; amount: number; rawLine?: number; rawText?: string }[] = [];
 
-  lines.forEach((line, idx) => {
-    const extracted = extractCostCodeAndAmountFromLine(line, idx + 1);
-    if (extracted && extracted.amount > 0) {
-      rawRows.push({
-        ...extracted,
-        rawLine: idx + 1,
-        rawText: line
-      });
-    }
-  });
+  if (sourceFileType === 'CSV' || rawText.includes(',')) {
+    rawRows = extractStructuredCsvBudgetRows(rawText);
+  }
+
+  if (rawRows.length === 0) {
+    const lines = rawText.split(/\r\n|\n|\r/);
+    lines.forEach((line, idx) => {
+      const extracted = extractCostCodeAndAmountFromLine(line, idx + 1);
+      if (extracted && extracted.amount > 0) {
+        rawRows.push({
+          ...extracted,
+          rawLine: idx + 1,
+          rawText: line
+        });
+      }
+    });
+  }
 
   if (rawRows.length === 0) {
     throw new Error(
-      `No 5-digit construction cost codes (e.g. 20020, 20040, 20320) with dollar amounts found in "${sourceFileName}".`
+      `Could not find valid Zenith cost codes or recognizable budget line items with dollar amounts in "${sourceFileName}".`
     );
   }
 
   return processExtractedBudgetItems(rawRows, project, sourceFileName, sourceFileType);
 }
 
-/**
- * Generates sample budget data matching the user prompt specifications:
- * - 20020 ➔ $42,000.00 (Demolition)
- * - 20040 ➔ $95,000.00 (Excavation & Backfill)
- * - 20320 ➔ $200,000.00 (Framing Labour)
- * - Multi-Code Aggregation: 20120 ($98,000), 20140 ($25,000), 20150 ($60,000) under DSSP & Site Works ($183,000)
- * - Unmapped sample: 99999 ➔ $15,000.00 (Specialty Engineering Consultant)
- */
 export function getSampleBudgetExtraction(project: Project): BudgetExtractionResult {
-  const sampleText = `
-ZENITH MASTER CONSTRUCTION BUDGET SCHEDULE - 2026
-Project: ${project.name} (${project.code})
+  const sampleText = `Cost Code,Description,Allocated Budget ($)
+20020,Demolition,$42000.00
+20040,Excavation Other Earthworks & DSSP Install,$95000.00
+20120,Water and Offsite Services,$48000.00
+12040,Permission to Permit,$8050.00
+20150,DSSP Materials,$38000.00
+20202,Footing & Foundation,$75000.00
+20206,Basement Slab,$24000.00
+21850,Garage Slab,$16000.00
+20204,Damp Proofing Gravel & Weeping Tile,$6000.00
+20310,Framing Material,$110000.00
+20320,Framing Labour,$105000.00
+20410,Exterior Doors,$18500.00
+20420,Windows,$70000.00
+20510,Sloped Roof,$38000.00
+21820,Garage Roof,$5000.00
+20710,Plumbing & Gas Rough-In & Final,$75000.00
+20810,Electrical Rough-In & Final,$66000.00
+20901,Heating Rough-in & Final,$54000.00
+20902,Air Conditioning,$14000.00
+21110,Drywall & Insulation,$128000.00
+21420,Cabinets & Built-ins,$60000.00
+21570,Countertops,$20000.00
+21510,Plumbing Fixtures,$48000.00
+21520,Light Fixtures,$13500.00
+21010,Appliances,$48000.00
+21210,Tile Material,$25000.00
+21230,Flooring Material,$34300.00
+21220,Tile Labour,$18000.00
+21240,Flooring Labour,$22000.00
+21550,Finishing Material,$22500.00
+21560,Finishing Lockout Package,$6500.00
+10010,Architectural Plans / Drawings (Soft Cost),$30000.00`;
 
-CSI Cost Code | Description | Allocated Target ($)
-20020 | Demolition | $42,000.00
-20040 | Excavation & Backfill | $95,000.00
-20320 | Framing Labour | $200,000.00
-20120 | Water & Underground Services | $98,000.00
-20140 | DSSP Trenching & Site Works | $25,000.00
-20150 | DSSP Materials & Infrastructure | $60,000.00
-20202 | Footing & Foundation Concrete | $145,000.00
-20300 | Structural Steel Supply & Erect | $110,000.00
-20360 | Roofing & Waterproofing Membrane | $85,000.00
-99999 | Specialty Geo-Engineering Consultation | $15,000.00
-`;
-
-  return parseBudgetText(sampleText, project, 'Zenith_Master_Budget_Sample.pdf', 'PDF');
+  return parseBudgetText(sampleText, project, 'Zenith_2026_Master_Budget_Sample.csv', 'CSV');
 }
 
-/**
- * Applies the reconciled budget results to the project scopes and returns updated projects.
- */
 export function applyExtractedBudgetsToProject(
   project: Project,
   extraction: BudgetExtractionResult,
@@ -458,20 +611,23 @@ export function applyExtractedBudgetsToProject(
   });
 
   const updatedScopes = project.scopes.map((scope) => {
+    const inferredCode = (!scope.costCode || scope.costCode === 'unassigned')
+      ? (getAccurateScopeCostCode(scope.name) || scope.costCode)
+      : scope.costCode;
+
     if (targetMap.has(scope.id)) {
-      const newTarget = targetMap.get(scope.id)!;
       return {
         ...scope,
-        budgetAmount: newTarget
+        ...(inferredCode ? { costCode: inferredCode } : {}),
+        budgetAmount: targetMap.get(scope.id)!
       };
     }
-    return scope;
+    return inferredCode && inferredCode !== scope.costCode
+      ? { ...scope, costCode: inferredCode }
+      : scope;
   });
 
-  const newProjectTargetBudget = updatedScopes.reduce(
-    (sum, s) => sum + (s.budgetAmount || 0),
-    0
-  );
+  const newProjectTargetBudget = updatedScopes.reduce((sum, s) => sum + (s.budgetAmount || 0), 0);
 
   const updatedProject: Project = {
     ...project,

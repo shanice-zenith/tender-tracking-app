@@ -1,5 +1,6 @@
 import { Project, ScopeLineItem, PhaseId } from '../types';
-import { getTenderTemplateSpecs, TENDER_FORM_TEMPLATES } from '../data/tenderBreakdownTemplates';
+import { getTenderTemplateSpecs, TENDER_FORM_TEMPLATES, getAccurateScopeCostCode } from '../data/tenderBreakdownTemplates';
+import { resolveTargetScopeForCostCode, inferZenithCostCodeFromDescription, ZENITH_TIER1_CATEGORY_CODES, isSectionSubtotalOrHeaderLabel, ZENITH_2026_COST_CODE_DESCRIPTIONS } from '../data/zenithMasterCostCodes';
 
 export interface ParsedBudgetRow {
   costCode: string;
@@ -63,7 +64,8 @@ export function getAssignedCostCodesForScope(scope: ScopeLineItem): {
   const lineItems: { costCode: string; description: string }[] = [];
 
   // 1. Master catalog specs (Source of Truth)
-  const templateSpecs = getTenderTemplateSpecs(scope.name, scope.costCode || '20000');
+  const effectiveScopeCode = (scope.costCode && scope.costCode !== 'unassigned') ? scope.costCode.trim() : (getAccurateScopeCostCode(scope.name) || '20000');
+  const templateSpecs = getTenderTemplateSpecs(scope.name, effectiveScopeCode);
   templateSpecs.forEach((spec) => {
     const code = spec.costCode?.trim();
     if (code && code !== 'unassigned') {
@@ -184,12 +186,15 @@ export function parseMasterBudgetCsv(csvContent: string | unknown): {
     const cells = parseCsvLine(lines[i]);
     if (cells.length === 0 || cells.every((c) => !c)) continue;
 
-    const rawCostCode = (cells[costCodeIdx] || '').trim();
-    if (!rawCostCode) continue;
-
-    // Clean cost code (normalize quotes and numeric notation e.g. "20040.0" -> "20040")
-    const cleanCostCode = rawCostCode.replace(/['"]/g, '').trim();
-    const desc = descriptionIdx !== -1 && cells[descriptionIdx] ? cells[descriptionIdx].trim() : `Cost Code ${cleanCostCode}`;
+    const rawCostCode = (cells[costCodeIdx] || '').replace(/['"]/g, '').replace(/\.0+$/, '').trim();
+    const rawDescCandidate = descriptionIdx !== -1 && cells[descriptionIdx] ? cells[descriptionIdx].trim() : '';
+    if (isSectionSubtotalOrHeaderLabel(rawCostCode) || isSectionSubtotalOrHeaderLabel(rawDescCandidate)) continue;
+    const inferredCode = (!rawCostCode || !/^[1-3]\d{4}$/.test(rawCostCode))
+      ? (inferZenithCostCodeFromDescription(rawDescCandidate || rawCostCode) || '')
+      : rawCostCode;
+    if (!inferredCode || ZENITH_TIER1_CATEGORY_CODES.has(inferredCode)) continue;
+    const cleanCostCode = inferredCode;
+    const desc = descriptionIdx !== -1 && cells[descriptionIdx] ? cells[descriptionIdx].trim() : (ZENITH_2026_COST_CODE_DESCRIPTIONS[cleanCostCode] || `Cost Code ${cleanCostCode}`);
     const amount = amountIdx !== -1 && cells[amountIdx] ? parseCurrencyNumber(cells[amountIdx]) : 0;
 
     rows.push({
@@ -246,17 +251,27 @@ export function calculateBudgetMapping(
   const scopeIdToMatchedRows = new Map<string, ParsedBudgetRow[]>();
 
   csvRows.forEach((csvRow, rowIndex) => {
-    const normalizedCode = csvRow.costCode.trim().toLowerCase();
-    const targetScopeIds = costCodeToScopeIds.get(normalizedCode);
+    const cleanCode = csvRow.costCode.replace(/\.0+$/, '').trim();
+    if (ZENITH_TIER1_CATEGORY_CODES.has(cleanCode)) return;
+    const smartScope = resolveTargetScopeForCostCode(activeScopes, cleanCode, csvRow.description);
+    if (smartScope) {
+      matchedCsvRowIndices.add(rowIndex);
+      if (!scopeIdToMatchedRows.has(smartScope.id)) {
+        scopeIdToMatchedRows.set(smartScope.id, []);
+      }
+      scopeIdToMatchedRows.get(smartScope.id)!.push({ ...csvRow, costCode: cleanCode });
+      return;
+    }
 
+    const normalizedCode = cleanCode.toLowerCase();
+    const targetScopeIds = costCodeToScopeIds.get(normalizedCode);
     if (targetScopeIds && targetScopeIds.size > 0) {
       matchedCsvRowIndices.add(rowIndex);
-      targetScopeIds.forEach((sId) => {
-        if (!scopeIdToMatchedRows.has(sId)) {
-          scopeIdToMatchedRows.set(sId, []);
-        }
-        scopeIdToMatchedRows.get(sId)!.push(csvRow);
-      });
+      const firstId = Array.from(targetScopeIds)[0];
+      if (!scopeIdToMatchedRows.has(firstId)) {
+        scopeIdToMatchedRows.set(firstId, []);
+      }
+      scopeIdToMatchedRows.get(firstId)!.push({ ...csvRow, costCode: cleanCode });
     }
   });
 
