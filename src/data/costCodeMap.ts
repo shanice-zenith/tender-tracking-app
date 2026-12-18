@@ -649,6 +649,22 @@ export const MASTER_BREAKDOWN_ITEMS: MasterCostCodeItem[] = [
     tradeScope: "Landscaping & Fencing",
     category: "Site Work & Landscaping",
     aliases: ["irrigation system", "sprinkler lawn irrigation", "underground lawn sprinkler"]
+  },
+  {
+    id: 77,
+    description: "Total for Firestopping as per plans and Specifications",
+    costCode: "21160",
+    tradeScope: "Firestopping",
+    category: "Exterior & Fire Protection",
+    aliases: ["firestopping", "fire stopping", "rated assembly firestopping"]
+  },
+  {
+    id: 76,
+    description: "Total for all Finishing Labour",
+    costCode: "21430",
+    tradeScope: "Finishing Labour",
+    category: "Interior Finishing",
+    aliases: ["finishing labour", "total for all finishing labour", "interior trim carpentry labour", "finish carpentry labour"]
   }
 ];
 

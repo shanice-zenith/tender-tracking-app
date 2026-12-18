@@ -329,8 +329,10 @@ export const TradeRow: React.FC<TradeRowProps> = ({
   );
 
   const statusBadge = getStatusBadgeClasses(trade.actionStatus);
-  const variance = scopeBudget - trade.quotedFigure;
-  const isOverBudget = trade.quotedFigure > scopeBudget;
+  const hasTargetBudget = scopeBudget > 0;
+  const variance = hasTargetBudget ? scopeBudget - trade.quotedFigure : 0;
+  const isOverBudget = hasTargetBudget && trade.quotedFigure > scopeBudget;
+  const scheduleMeta = (trade as any).scheduleMeta as { meetsWindow?: string; durationDays?: string; crewSize?: string; longLeadItems?: string; leadTimeWeeks?: string; scheduleConcerns?: string } | undefined;
 
   // Extract Cost Code tag (from quoteBreakdown or trade level, corresponding to row[3])
   const costCodeTag = useMemo(() => {
@@ -452,9 +454,9 @@ export const TradeRow: React.FC<TradeRowProps> = ({
   };
 
   const priceColorClass = trade.quotedFigure > 0
-    ? isOverBudget
-      ? 'text-rose-600 hover:text-rose-700'
-      : 'text-emerald-600 hover:text-emerald-700'
+    ? hasTargetBudget
+      ? (isOverBudget ? 'text-rose-600 hover:text-rose-700' : 'text-emerald-600 hover:text-emerald-700')
+      : (isLowestQuote || trade.isAwarded ? 'text-emerald-600 hover:text-emerald-700' : 'text-slate-900 hover:text-blue-700')
     : 'text-slate-500 hover:text-slate-700';
 
   const effectiveQuoteDocId = quoteDocId || trade.quoteDocId || trade.id;
@@ -555,6 +557,74 @@ export const TradeRow: React.FC<TradeRowProps> = ({
                 <Info className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {/* Commercial Schedule & Logistics Readiness Badges (Sofa Land) */}
+            {scheduleMeta && (scheduleMeta.meetsWindow || scheduleMeta.durationDays || scheduleMeta.crewSize || scheduleMeta.leadTimeWeeks || scheduleMeta.longLeadItems || scheduleMeta.scheduleConcerns) && (
+              <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                {scheduleMeta.meetsWindow && (
+                  <span
+                    className={
+                      'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ' +
+                      (scheduleMeta.meetsWindow.toLowerCase().startsWith('yes')
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : scheduleMeta.meetsWindow.toLowerCase().startsWith('no')
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200')
+                    }
+                    title={'8-Week Window (Mar 1 - Apr 27, 2027): ' + scheduleMeta.meetsWindow}
+                  >
+                    {scheduleMeta.meetsWindow.toLowerCase().startsWith('yes')
+                      ? '8-Wk Window: Yes'
+                      : scheduleMeta.meetsWindow.toLowerCase().startsWith('no')
+                      ? '8-Wk Window: No'
+                      : '8-Wk: ' + scheduleMeta.meetsWindow}
+                  </span>
+                )}
+                {scheduleMeta.durationDays && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"
+                    title="Estimated On-Site Duration (Working Days)"
+                  >
+                    {scheduleMeta.durationDays}d on-site
+                  </span>
+                )}
+                {scheduleMeta.crewSize && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200"
+                    title="Typical On-Site Crew Size"
+                  >
+                    Crew: {scheduleMeta.crewSize}
+                  </span>
+                )}
+                {(scheduleMeta.leadTimeWeeks || scheduleMeta.longLeadItems) && (
+                  <span
+                    className={
+                      'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ' +
+                      (parseFloat(String(scheduleMeta.leadTimeWeeks || '0')) >= 6 ||
+                      (scheduleMeta.longLeadItems && !/^(none|n\/a|na|no|-)$/i.test(scheduleMeta.longLeadItems.trim()))
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200')
+                    }
+                    title={scheduleMeta.longLeadItems ? 'Long-Lead Items: ' + scheduleMeta.longLeadItems : 'Longest Material / Equipment Lead Time'}
+                  >
+                    {scheduleMeta.leadTimeWeeks ? 'Lead: ' + scheduleMeta.leadTimeWeeks + 'w' : 'Long-Lead Item'}
+                  </span>
+                )}
+                {scheduleMeta.scheduleConcerns && !/^(none|n\/a|na|no|-)$/i.test(scheduleMeta.scheduleConcerns.trim()) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenNotes(trade);
+                    }}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100/80 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer"
+                    title={'Schedule Concern: ' + scheduleMeta.scheduleConcerns}
+                  >
+                    Schedule Note
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Contact popover */}
             {showContactInfo && linkedContact && (
@@ -682,14 +752,21 @@ export const TradeRow: React.FC<TradeRowProps> = ({
                     <span className="font-mono text-emerald-400 font-bold">{formatCurrency(trade.quotedFigure)}</span>
                   </div>
 
-                  {/* Budget Variance */}
-                  <div className="flex justify-between items-center py-0.5">
-                    <span className="text-slate-400">Budget Variance:</span>
-                    <span className={`font-semibold ${variance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {variance >= 0 ? `-${formatCurrency(Math.abs(variance))}` : `+${formatCurrency(Math.abs(variance))}`}
-                      {' '}({Math.round((trade.quotedFigure / (scopeBudget || 1)) * 100)}% of budg)
-                    </span>
-                  </div>
+                  {/* Budget Variance or Open Bid Mode */}
+                  {hasTargetBudget ? (
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-slate-400">Budget Variance:</span>
+                      <span className={'font-semibold ' + (variance >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+                        {variance >= 0 ? '-' + formatCurrency(Math.abs(variance)) : '+' + formatCurrency(Math.abs(variance))}
+                        {' '}({Math.round((trade.quotedFigure / (scopeBudget || 1)) * 100)}% of budg)
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-slate-400">Tender Mode:</span>
+                      <span className="font-semibold text-indigo-300">Open Bid Leveling</span>
+                    </div>
+                  )}
 
                   {/* Cost Code Badge */}
                   {costCodeTag && (

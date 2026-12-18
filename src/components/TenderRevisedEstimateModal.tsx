@@ -161,7 +161,7 @@ export const TenderRevisedEstimateModal: React.FC<TenderRevisedEstimateModalProp
   const [tradeSearchQuery, setTradeSearchQuery] = useState('');
   const isArkhamProject = Boolean(
     project?.name?.toLowerCase().includes('arkham') ||
-    project?.location?.toLowerCase().includes('2811 centre')
+    project?.location?.toLowerCase().includes('2811 centre') || project?.name?.toLowerCase().includes('sofa land') || project?.location?.toLowerCase().includes('railway')
   );
   const [includeDetailedScope, setIncludeDetailedScope] = useState<boolean>(isArkhamProject);
   const [detailedScopeText, setDetailedScopeText] = useState<string>(scope?.description || '');
@@ -202,7 +202,7 @@ export const TenderRevisedEstimateModal: React.FC<TenderRevisedEstimateModalProp
       setFormLink(scope.googleFormUrl || `https://docs.google.com/forms/d/e/tender-submit-${scope.id}/viewform`);
       const arkhamMatch = Boolean(
         project.name?.toLowerCase().includes('arkham') ||
-        project.location?.toLowerCase().includes('2811 centre')
+        project.location?.toLowerCase().includes('2811 centre') || project?.name?.toLowerCase().includes('sofa land') || project?.location?.toLowerCase().includes('railway')
       );
       setIncludeDetailedScope(arkhamMatch);
       setDetailedScopeText(scope.description || '');

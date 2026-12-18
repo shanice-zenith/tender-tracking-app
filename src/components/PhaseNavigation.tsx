@@ -6,6 +6,8 @@ import { calculatePhaseProgress, calculatePhaseBudget, formatCurrency } from '..
 
 interface PhaseNavigationProps {
   activePhase: PhaseId;
+  projectName?: string;
+  projectCode?: string;
   scopes: ScopeLineItem[];
   archivedPhaseIds?: PhaseId[];
   deletedPhaseIds?: PhaseId[];
@@ -16,6 +18,8 @@ interface PhaseNavigationProps {
 
 export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
   activePhase,
+  projectName = '',
+  projectCode = '',
   scopes,
   archivedPhaseIds = [],
   deletedPhaseIds = [],
@@ -41,6 +45,7 @@ export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
     };
   }, [openMenuPhaseId]);
 
+  const isSofaLand = projectName.toLowerCase().includes('sofa land') || projectCode.toUpperCase().startsWith('SL');
   const visiblePhases = PHASES.filter((phase) => !deletedPhaseIds.includes(phase.id));
 
   return (
@@ -94,10 +99,10 @@ export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
                             : 'bg-slate-200 text-slate-700'
                         }`}
                       >
-                        {phase.code}
+                        {isSofaLand ? (phase.id === '2A' ? 'PKG-2' : `PKG-${phase.id}`) : phase.code}
                       </span>
                       <span className="font-semibold text-sm text-slate-900 truncate">
-                        {phase.name}
+                        {isSofaLand ? (phase.id === '1A' ? 'Package 1A' : phase.id === '1B' ? 'Package 1B' : phase.id === '2A' ? 'Package 2' : phase.name) : phase.name}
                       </span>
                     </div>
 
@@ -131,8 +136,8 @@ export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
                             setOpenMenuPhaseId(isMenuOpen ? null : phase.id);
                           }}
                           className="p-1 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer ml-0.5"
-                          title={`${phase.name} Options`}
-                          aria-label={`${phase.name} Options`}
+                          title={`${isSofaLand ? (phase.id === '1A' ? 'Package 1A' : phase.id === '1B' ? 'Package 1B' : phase.id === '2A' ? 'Package 2' : phase.name) : phase.name} Options`}
+                          aria-label={`${isSofaLand ? (phase.id === '1A' ? 'Package 1A' : phase.id === '1B' ? 'Package 1B' : phase.id === '2A' ? 'Package 2' : phase.name) : phase.name} Options`}
                         >
                           <MoreVertical className="w-3.5 h-3.5" />
                         </button>
@@ -160,7 +165,7 @@ export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
                     <span>{budgetInfo.poApprovedCount}/{budgetInfo.totalScopesCount} POs</span>
                     <span className="font-medium text-slate-700 font-mono">
-                      {formatCurrency(budgetInfo.totalBudget)}
+                      {budgetInfo.totalBudget > 0 ? formatCurrency(budgetInfo.totalBudget) : (budgetInfo.totalQuotedCommitted > 0 ? `Low: ${formatCurrency(budgetInfo.totalQuotedCommitted)}` : 'Open Bid')}
                     </span>
                   </div>
                 </div>
@@ -172,7 +177,7 @@ export const PhaseNavigation: React.FC<PhaseNavigationProps> = ({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">
-                      {phase.name} Options
+                      {isSofaLand ? (phase.id === '1A' ? 'Package 1A' : phase.id === '1B' ? 'Package 1B' : phase.id === '2A' ? 'Package 2' : phase.name) : phase.name} Options
                     </div>
 
                     <div className="py-1">

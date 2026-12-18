@@ -6,3 +6,6 @@ uploads/
 !.env.example
 .DS_Store
 *.log
+*.ps1
+firestore_*_backup_*.json
+Crescent_Heights_Budget_FIXED_*.csv

@@ -125,6 +125,10 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
   const lowestQuoteAmount = validQuotes.length > 0
     ? Math.min(...validQuotes.map((t) => t.quotedFigure))
     : 0;
+  const highestQuoteAmount = validQuotes.length > 0
+    ? Math.max(...validQuotes.map((t) => t.quotedFigure))
+    : 0;
+  const hasScopeBudget = (scope.budgetAmount || 0) > 0;
 
   // Selected or awarded trade
   const awardedTrade = scope.trades.find((t) => t.isAwarded) ||
@@ -373,36 +377,64 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
 
         {/* Financial Metrics & Scope Controls */}
         <div className="flex flex-wrap items-center gap-4 lg:self-center">
-          {/* Target Allocated Budget Amount */}
-          <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs text-right">
-            <span className="block text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-              Allocated Budget
-            </span>
-            <span className="text-sm font-bold text-slate-900 tracking-tight">
-              {formatCurrency(scope.budgetAmount)}
-            </span>
-          </div>
-
-          {/* Committed / Best Quote */}
-          {awardedTrade && (
-            <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs text-right">
-              <span className="block text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                {awardedTrade.isAwarded ? 'Awarded Quote' : 'Best Quote'}
-              </span>
-              <div className="flex items-center gap-1">
-                <span
-                  className={`text-sm font-bold tracking-tight ${awardedTrade.quotedFigure > scope.budgetAmount
-                    ? 'text-rose-600'
-                    : 'text-emerald-600'
-                    }`}
-                >
-                  {formatCurrency(awardedTrade.quotedFigure)}
+          {/* Target Budget or Open Bid Leveling Summary */}
+          {hasScopeBudget ? (
+            <>
+              <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs text-right">
+                <span className="block text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                  Allocated Budget
                 </span>
-                <span className={`text-[10px] font-bold ${variance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  ({variance >= 0 ? `-${formatCurrency(Math.abs(variance))}` : `+${formatCurrency(Math.abs(variance))}`})
+                <span className="text-sm font-bold text-slate-900 tracking-tight">
+                  {formatCurrency(scope.budgetAmount)}
                 </span>
               </div>
-            </div>
+              {awardedTrade && (
+                <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs text-right">
+                  <span className="block text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                    {awardedTrade.isAwarded ? 'Awarded Quote' : 'Best Quote'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className={'text-sm font-bold tracking-tight ' + (awardedTrade.quotedFigure > scope.budgetAmount ? 'text-rose-600' : 'text-emerald-600')}>
+                      {formatCurrency(awardedTrade.quotedFigure)}
+                    </span>
+                    <span className={'text-[10px] font-bold ' + (variance >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                      ({variance >= 0 ? '-' + formatCurrency(Math.abs(variance)) : '+' + formatCurrency(Math.abs(variance))})
+                    </span>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="bg-white px-3 py-1.5 rounded-lg border border-indigo-200/80 shadow-2xs text-right">
+                <span className="block text-[10px] uppercase font-bold text-indigo-500 tracking-wider">
+                  Open Bid Leveling
+                </span>
+                <span className="text-xs font-extrabold text-slate-800 tracking-tight">
+                  {validQuotes.length > 0 ? String(validQuotes.length) + (validQuotes.length === 1 ? ' Bid Submitted' : ' Bids Submitted') : 'Awaiting Bids'}
+                </span>
+              </div>
+              {awardedTrade && (
+                <div className="bg-emerald-50/50 px-3 py-1.5 rounded-lg border border-emerald-200 shadow-2xs text-right">
+                  <span className="block text-[10px] uppercase font-bold text-emerald-700 tracking-wider">
+                    {awardedTrade.isAwarded ? 'Awarded Bid' : 'Lowest Bid'}
+                  </span>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <span className="text-sm font-bold text-emerald-700 tracking-tight">
+                      {formatCurrency(awardedTrade.quotedFigure)}
+                    </span>
+                    {validQuotes.length > 1 && highestQuoteAmount > lowestQuoteAmount && (
+                      <span
+                        className="text-[10px] font-semibold text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200"
+                        title={'High Bid: ' + formatCurrency(highestQuoteAmount)}
+                      >
+                        Spread: {formatCurrency(highestQuoteAmount - lowestQuoteAmount)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {/* Scope Controls */}
@@ -664,7 +696,7 @@ export const ScopeItemCard: React.FC<ScopeItemCardProps> = ({
                       onOpenNotes={onOpenNotes}
                       onOpenDocViewer={onOpenDocViewer}
                       onOpenQuoteBreakdown={(t) => onOpenQuoteBreakdown(t, scope)}
-                      isLowestQuote={trade.quotedFigure === lowestQuoteAmount && validQuotes.length > 1}
+                      isLowestQuote={trade.quotedFigure === lowestQuoteAmount && (validQuotes.length > 1 || (!hasScopeBudget && validQuotes.length === 1))}
                     />
                   );
                 })}

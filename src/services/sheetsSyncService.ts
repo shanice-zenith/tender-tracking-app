@@ -1079,35 +1079,43 @@ export const sheetsSyncService = {
       trade.quotedFigure = Math.round(liveQuotedTotal * 100) / 100;
       trade.lastSyncedAt = nowTimeStr;
 
-      // 7. Attach Formal Quote (PDF, DOC, or Image) with deduplication
+      // 7. Attach Formal Quote(s) (supports 1, 2, or more comma/newline-separated Google Form PDF links)
       if (rawDoc) {
-        const docName = rawDoc.includes('/') ? rawDoc.split('/').pop()?.split('?')[0] || `${cleanCompany}_Formal_Quote.pdf` : rawDoc;
+        const rawDocParts = rawDoc.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+        rawDocParts.forEach((part, partIdx) => {
+          const isPartUrl = part.startsWith('http://') || part.startsWith('https://');
+          const openMatch = part.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+          const partUrl = openMatch
+            ? ('https://drive.google.com/file/d/' + openMatch[1] + '/view')
+            : (isPartUrl ? part : ('https://docs.google.com/viewer?url=' + encodeURIComponent(part)));
+          const driveIdMatch = partUrl.match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
+          const rawTail = part.includes('/') ? (part.split('/').pop()?.split('?')[0] || '') : part;
+          const isGenericTail = !rawTail || /^(view|open|uc|edit)(\.pdf)?$/i.test(rawTail);
+          const suffix = rawDocParts.length > 1 ? ('_' + (partIdx + 1)) : '';
+          const docName = isGenericTail ? (cleanCompany + '_Formal_Quote' + suffix + '.pdf') : rawTail;
 
-        // Check if attachment URL matches an existing entry
-        const existingDoc = trade.attachedDocs.find(
-          (d) =>
-            (normalizedIncomingDocUrl && this.normalizeDocUrl(d.url) === normalizedIncomingDocUrl) ||
-            d.name.toLowerCase() === docName.toLowerCase()
-        );
+          const existingDoc = trade.attachedDocs.find((d) => {
+            if (driveIdMatch) {
+              const existingId = String(d.url || '').match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
+              if (existingId && existingId[1] === driveIdMatch[1]) return true;
+            }
+            return this.normalizeDocUrl(d.url) === this.normalizeDocUrl(partUrl);
+          });
 
-        if (existingDoc) {
-          // If attachment matches existing entry, update record instead of duplicate
-          existingDoc.url = finalDocUrl;
-          existingDoc.addedAt = todayIsoDate;
-          existingDoc.fileSize = 'Formal Tender Attachment (Synced)';
-        } else {
-          const newDoc: AttachedDoc = {
-            id: `doc-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-            name: docName.endsWith('.pdf') || docName.endsWith('.doc') || docName.endsWith('.docx') || docName.endsWith('.png') || docName.endsWith('.jpg')
-              ? docName
-              : `${docName}.pdf`,
-            url: finalDocUrl,
-            type: 'quote',
-            addedAt: todayIsoDate,
-            fileSize: 'Formal Tender Attachment'
-          };
-          trade.attachedDocs.push(newDoc);
-        }
+          if (existingDoc) {
+            existingDoc.url = partUrl;
+            existingDoc.addedAt = todayIsoDate;
+          } else {
+            trade.attachedDocs.push({
+              id: 'doc-' + Date.now() + '-' + partIdx + '-' + Math.random().toString(36).substr(2, 4),
+              name: /\.(pdf|docx?|png|jpe?g)$/i.test(docName) ? docName : (docName + '.pdf'),
+              url: partUrl,
+              type: 'quote',
+              addedAt: todayIsoDate,
+              fileSize: 'Formal Tender Attachment'
+            });
+          }
+        });
       }
 
       // 8. Append Notes if provided

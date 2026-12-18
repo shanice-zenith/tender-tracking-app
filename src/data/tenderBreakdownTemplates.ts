@@ -660,6 +660,68 @@ export const TENDER_FORM_TEMPLATES: Record<string, TenderFormItemSpec[]> = {
   ],
 
   // 33. Tile and Flooring Material
+  'Tile Material': [
+    {
+      costCode: '21210',
+      itemDescription: 'Total for all tile material as per specs - excl. GST',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 1.0,
+      tenderSpecRef: 'Cost Code 21210 - Tile Material',
+      notes: 'Supply of all porcelain, ceramic, backsplash & shower tile materials as per specs'
+    }
+  ],
+  'Flooring Material and Labour': [
+    {
+      costCode: '21230',
+      itemDescription: 'Total for all flooring material (including lvp, hardwood and carpet - if applicable) as per specs - excl. GST',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 0.55,
+      tenderSpecRef: 'Cost Code 21230 - Flooring Material',
+      notes: 'Supply of LVP, engineered hardwood, underlayment & carpet materials per specs'
+    },
+    {
+      costCode: '21240',
+      itemDescription: 'Full Flooring installation (excl. GST)',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 0.35,
+      tenderSpecRef: 'Cost Code 21240 - Flooring Labour',
+      notes: 'Complete flooring installation, subfloor prep & transitions'
+    },
+    {
+      costCode: '21240',
+      itemDescription: 'Supply and install Stair Nosings (excl. GST)',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 0.10,
+      tenderSpecRef: 'Cost Code 21240 - Stair Nosings',
+      notes: 'Supply and precision installation of matching stair nosings'
+    }
+  ],
+  'Finishing Labour': [
+    {
+      costCode: '21430',
+      itemDescription: 'Total for all Finishing Labour (excl. GST)',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 1.0,
+      tenderSpecRef: 'Cost Code 21430 - Finishing Labour',
+      notes: 'Complete interior finishing carpentry labour - doors, baseboards, casings & hardware install'
+    }
+  ],
+  'Firestopping': [
+    {
+      costCode: '21160',
+      itemDescription: 'Total for Firestopping as per plans and Specifications (excl. GST)',
+      unit: 'LS',
+      defaultQty: 1,
+      percentageOfTotal: 1.0,
+      tenderSpecRef: 'Cost Code 21160 - Firestopping',
+      notes: 'Complete firestopping at all rated assemblies and penetrations per plans and specifications'
+    }
+  ],
   'Tile and Flooring Material': [
     {
       costCode: '21210',
@@ -1026,6 +1088,10 @@ export const CANONICAL_TRADE_SCOPE_COST_CODES: Record<string, string> = {
   'Plumbing Fixtures': '21510',
   'Lighting Fixtures': '21520',
   'Tile and Flooring Material': '21210',
+  'Firestopping': '21160',
+  'Tile Material': '21210',
+  'Flooring Material and Labour': '21230',
+  'Finishing Labour': '21430',
   'Finishing Materials': '21550',
   // Additional canonical scopes in Zenith portfolio:
   'Precast Steps': '20208',
@@ -1351,5 +1417,98 @@ Object.entries(EXTRA_ZENITH_SCOPE_ALIASES).forEach(([aliasName, cfg]) => {
   }
   if (cfg.cloneFrom && TENDER_FORM_TEMPLATES[cfg.cloneFrom] && !TENDER_FORM_TEMPLATES[aliasName]) {
     TENDER_FORM_TEMPLATES[aliasName] = TENDER_FORM_TEMPLATES[cfg.cloneFrom];
+  }
+});
+
+
+// =========================================================================
+// SOFA LAND (7300 RAILWAY ST SE) - 21 TENDER FORMS & 35 EXACT LINE ITEMS
+// =========================================================================
+export const SOFA_LAND_FORM_LINE_ITEM_SPECS: Record<string, TenderFormItemSpec[]> = {
+  "Interior Demolition": [
+    { costCode: "20020", itemDescription: "Total for Interior Demolition & Disposal (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Concrete Scanning, Sawcutting & Slab Repair": [
+    { costCode: "20209", itemDescription: "Total for Concrete Scanning / X-Ray (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 },
+    { costCode: "20210", itemDescription: "Total for Sawcut, Trench & Slab Repair incl. filling abandoned floor outlets (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.75 }
+  ],
+  "Storefront & Entrance Doors": [
+    { costCode: "20420", itemDescription: "Total for Aluminum Storefront & Curtain Wall incl. glazing (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.65 },
+    { costCode: "20410", itemDescription: "Total for Entrance Doors incl. hardware & automatic operator (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.35 }
+  ],
+  "Plumbing": [
+    { costCode: "20710", itemDescription: "Total for Plumbing - demolition, rough-in, fixture install, final & permit (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.65 },
+    { costCode: "21510", itemDescription: "Total for Plumbing Fixtures - supply incl. faucets, mop sink & mop sink accessories (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.35 }
+  ],
+  "HVAC": [
+    { costCode: "20901", itemDescription: "Total for HVAC - demolition, equipment, ductwork, controls & air balancing (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Sprinkler Modifications & Fire Protection": [
+    { costCode: "20730", itemDescription: "Total for Sprinkler Modifications incl. engineered drawings & permit (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.85 },
+    { costCode: "20731", itemDescription: "Total for Fire Extinguishers & Cabinets (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.15 }
+  ],
+  "Electrical & Fire Alarm": [
+    { costCode: "20810", itemDescription: "Total for Electrical - demolition, rough-in, final, lighting controls & permit (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.55 },
+    { costCode: "21520", itemDescription: "Total for Light Fixtures - supply & install 2x2 panels, strip lights, pot lights, emergency & exit lights (Types A, B, C, EM, EX, EX1) (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.30 },
+    { costCode: "20840", itemDescription: "Total for Fire Alarm Modifications & Verification (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.15 }
+  ],
+  "Decorative & Track Lighting": [
+    { costCode: "21520", itemDescription: "Total for Track Lighting (Type G) incl. track - supply (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.50 },
+    { costCode: "21520", itemDescription: "Total for Decorative Fixtures - feature pendants, vanity lights & theatre sconces (Types D, F, H) - supply (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.50 }
+  ],
+  "Audio System": [
+    { costCode: "21596", itemDescription: "Total for PA / Audio System - supply, install, programming & permits (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Steel Stud Framing, Drywall & Acoustic Ceilings": [
+    { costCode: "20360", itemDescription: "Total for Steel Stud Framing & Drywall incl. firestopping (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.65 },
+    { costCode: "20360", itemDescription: "Total for Acoustic Ceilings - supply & install ceiling tile (C1) & ceiling clouds (C3) (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.35 }
+  ],
+  "Interior Painting": [
+    { costCode: "21310", itemDescription: "Total for Interior Painting (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Flooring (LVT)": [
+    { costCode: "21230", itemDescription: "Total for LVT Material incl. rubber base & transitions (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.60 },
+    { costCode: "21240", itemDescription: "Total for LVT Installation (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.40 }
+  ],
+  "Polished Concrete": [
+    { costCode: "21250", itemDescription: "Total for Polished Concrete (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Tile & Carpet": [
+    { costCode: "21210", itemDescription: "Total for Tile Material (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.40 },
+    { costCode: "21230", itemDescription: "Total for Carpet Material (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.35 },
+    { costCode: "21240", itemDescription: "Total for Carpet Install (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 }
+  ],
+  "Tile Labour": [
+    { costCode: "21220", itemDescription: "Total for Tile Installation (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Millwork & Feature Walls": [
+    { costCode: "21420", itemDescription: "Total for Staff Room Cabinets & Lunch Counter (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 },
+    { costCode: "21420", itemDescription: "Total for Admin Feature Wall incl. hidden access doors (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 },
+    { costCode: "21420", itemDescription: "Total for Display Wall Slats, Casings & Trim (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 },
+    { costCode: "21420", itemDescription: "Total for WoodWorks Wood Grille - supply & install, entrance ceiling & feature wall (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 0.25 }
+  ],
+  "Doors, Frames & Hardware": [
+    { costCode: "21550", itemDescription: "Total for Interior Doors, Frames & Hardware - supply (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Finishing Labour": [
+    { costCode: "21430", itemDescription: "Total for Finishing Labour - install doors, frames, hardware & washroom accessories (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Barrier-Free Washroom Equipment": [
+    { costCode: "21595", itemDescription: "Total for Barrier-Free Washroom Equipment - supply & install door operator & control kit (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Mirrors": [
+    { costCode: "21540", itemDescription: "Total for Mirrors (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ],
+  "Signage": [
+    { costCode: "21594", itemDescription: "Total for Entrance Logo Sign (excl. GST)", unit: "LS", defaultQty: 1, percentageOfTotal: 1.0 }
+  ]
+};
+
+Object.entries(SOFA_LAND_FORM_LINE_ITEM_SPECS).forEach(([scopeName, specs]) => {
+  if (!TENDER_FORM_TEMPLATES[scopeName]) {
+    TENDER_FORM_TEMPLATES[scopeName] = specs;
+  }
+  if (!CANONICAL_TRADE_SCOPE_COST_CODES[scopeName] && specs[0]?.costCode) {
+    CANONICAL_TRADE_SCOPE_COST_CODES[scopeName] = specs[0].costCode;
   }
 });

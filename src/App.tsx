@@ -1243,7 +1243,18 @@ export default function App() {
             ? curTrade.actionStatus
             : (quote.actionItemStatus || quote.actionStatus || curTrade.actionStatus || 'Estimate Submitted')) as any;
 
-          const isDifferent =
+          const cleanCurDocs = (curTrade.attachedDocs || []).filter((d: any) => d && d.url && !/[\r\n,;]/.test(String(d.url)));
+          const incomingQDocs = Array.isArray(quote.attachedDocs) ? quote.attachedDocs.filter((qd: any) => qd && qd.url) : [];
+          const hasIncomingDocChanges =
+            cleanCurDocs.length !== (curTrade.attachedDocs || []).length ||
+            incomingQDocs.some((qd: any) => !cleanCurDocs.some((d: any) => d.url === qd.url)) ||
+            Boolean(singleDocUrl && !/[\r\n,;]/.test(singleDocUrl) && !cleanCurDocs.some((d: any) => d.url === singleDocUrl));
+          const hasIncomingNoteChanges = Boolean(quote.notes && typeof quote.notes === 'string' && !(curTrade.notes || []).some((n: any) => n.text === quote.notes));
+
+          const hasScheduleChange = JSON.stringify((curTrade as any).scheduleMeta || null) !== JSON.stringify((quote as any).scheduleMeta || null);
+          const isDifferent = hasScheduleChange ||
+            hasIncomingDocChanges ||
+            hasIncomingNoteChanges ||
             curTrade.quotedFigure !== resolvedFigure ||
             (!hasManualStatus && curTrade.actionStatus !== quoteStatus) ||
             (existingBreakdowns.length === 0 && mergedBreakdowns.length > 0) ||
@@ -1255,7 +1266,7 @@ export default function App() {
             hasOverallChanges = true;
             (lastIngestedQuote as any) = quote;
 
-            const docs: any[] = [...(curTrade.attachedDocs || [])];
+            const docs: any[] = [...cleanCurDocs];
 
             if (Array.isArray(quote.attachedDocs) && quote.attachedDocs.length > 0) {
               quote.attachedDocs.forEach((qd: any) => {
@@ -1283,6 +1294,10 @@ export default function App() {
             }
 
             const tradeNotes: any[] = Array.isArray(curTrade.notes) ? [...curTrade.notes] : [];
+            const multiPdfSummary = docs.length > 1 ? ('Submitted Quote Attachments:\n' + docs.map((d: any, idx: number) => (idx + 1) + '. ' + (d.name || ('Quote PDF ' + (idx + 1))) + ': ' + d.url).join('\n')) : '';
+            if (multiPdfSummary && !tradeNotes.some((n: any) => String(n.text || '').includes('Submitted Quote Attachments:'))) {
+              tradeNotes.push({ id: 'note-docs-' + Date.now(), author: companyName, timestamp: quote.submittedAt || new Date().toISOString(), text: multiPdfSummary });
+            }
             if (quote.notes && typeof quote.notes === 'string' && !tradeNotes.some((n: any) => n.text === quote.notes)) {
               tradeNotes.push({
                 id: `note-${Date.now()}`,
@@ -1321,6 +1336,8 @@ export default function App() {
               attachmentUrl: singleDocUrl || (curTrade as any).attachmentUrl || '',
               notes: tradeNotes,
               quoteBreakdown: mergedBreakdowns,
+              leadTimeWeeks: (quote as any).leadTimeWeeks ?? curTrade.leadTimeWeeks,
+              scheduleMeta: (quote as any).scheduleMeta || (curTrade as any).scheduleMeta,
               lastModifiedBy: quote.lastModifiedBy || quote.emailAddress || quote.email || companyName,
               updatedAt: quote.updatedAt || quote.submittedAt || new Date().toISOString()
             } as any;
@@ -1352,7 +1369,19 @@ export default function App() {
             } as any);
           }
 
-          const initialNotes: any[] = quote.notes ? [{
+          const initialNotes: any[] = [];
+          if (quote.notes) {
+            initialNotes.push({ id: 'note-' + Date.now(), author: companyName, timestamp: quote.submittedAt || new Date().toISOString(), text: quote.notes });
+          }
+          if (initialDocs.length > 1) {
+            initialNotes.push({
+              id: 'note-docs-' + Date.now(),
+              author: companyName,
+              timestamp: quote.submittedAt || new Date().toISOString(),
+              text: 'Submitted Quote Attachments:\n' + initialDocs.map((d: any, idx: number) => (idx + 1) + '. ' + (d.name || ('Quote PDF ' + (idx + 1))) + ': ' + d.url).join('\n')
+            });
+          }
+          const _unusedLegacyNotes = false ? [{
             id: `note-${Date.now()}`,
             author: companyName,
             timestamp: quote.submittedAt || new Date().toISOString(),
@@ -1381,6 +1410,8 @@ export default function App() {
             isAwarded: false,
             notes: initialNotes,
             attachedDocs: initialDocs,
+            leadTimeWeeks: (quote as any).leadTimeWeeks,
+            scheduleMeta: (quote as any).scheduleMeta,
             docUrl: singleDocUrl || '',
             attachmentUrl: singleDocUrl || '',
             quoteBreakdown: (Array.isArray(quote.quoteBreakdown) && quote.quoteBreakdown.length > 0)
@@ -1464,10 +1495,64 @@ export default function App() {
             amount: quotedFig,
             notes: data.notes || '',
             submittedAt: data.submittedAt || new Date().toISOString(),
-            docUrl: data.docUrl || data.attachmentUrl || '',
+            docUrl: (() => {
+              const raw = data.docUrl || data.attachmentUrl || '';
+              if (Array.isArray(raw)) return String(raw[0] || '').trim();
+              return String(raw).split(/[\r\n,;]+/).map((s: string) => s.trim()).filter(Boolean)[0] || '';
+            })(),
+            attachedDocs: (() => {
+              const parsedMultiQuoteDocs: any[] = [];
+              const seenKeys = new Set<string>();
+              const compLabel = (data.companyName || data.contractorName || 'Quote').trim();
+              const subDate = String(data.submittedAt || new Date().toISOString());
+              const normUrl = (u: string) => {
+                const t = String(u || '').trim();
+                if (/^[a-zA-Z0-9_-]{20,}$/.test(t)) return 'https://drive.google.com/file/d/' + t + '/view';
+                const m = t.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+                return m ? 'https://drive.google.com/file/d/' + m[1] + '/view' : t;
+              };
+              const pushUrl = (rawU: any, rawName?: string) => {
+                const u = normUrl(String(rawU || ''));
+                if (!u || (!u.startsWith('http://') && !u.startsWith('https://') && !u.startsWith('/uploads/') && !u.startsWith('data:'))) return;
+                const idMatch = u.match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
+                const key = idMatch ? 'drive:' + idMatch[1] : u.toLowerCase();
+                if (seenKeys.has(key)) return;
+                seenKeys.add(key);
+                const idx = parsedMultiQuoteDocs.length + 1;
+                const cleanN = String(rawName || '').trim();
+                const isGeneric = !cleanN || /^(view|open|uc|edit)(\.pdf)?$/i.test(cleanN);
+                parsedMultiQuoteDocs.push({
+                  id: 'doc-' + docId + '-' + idx,
+                  name: isGeneric ? (compLabel + ' - Quote PDF ' + idx + '.pdf') : cleanN,
+                  url: u,
+                  type: 'quote',
+                  addedAt: subDate.split('T')[0],
+                  uploadedAt: subDate
+                });
+              };
+              const scan = (v: any) => {
+                if (!v) return;
+                if (typeof v === 'string') v.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean).forEach((s) => pushUrl(s));
+                else if (Array.isArray(v)) v.forEach(scan);
+                else if (typeof v === 'object' && (v.url || v.fileUrl || v.link)) {
+                  const targetU = v.url || v.fileUrl || v.link;
+                  if (typeof targetU === 'string' && /[\r\n,;]/.test(targetU)) scan(targetU);
+                  else pushUrl(targetU, v.name || v.fileName);
+                }
+              };
+              scan(data.attachedDocs);
+              scan(data.attachments);
+              scan(data.docUrls);
+              scan(data.fileUrls);
+              scan(data.docUrl);
+              scan(data.attachmentUrl);
+              return parsedMultiQuoteDocs;
+            })(),
             actionItemStatus: data.actionItemStatus || data.actionStatus || 'Estimate Submitted',
             actionStatus: data.actionStatus || data.actionItemStatus || 'Estimate Submitted',
             quoteBreakdown: Array.isArray(data.quoteBreakdown) ? data.quoteBreakdown : undefined,
+            leadTimeWeeks: typeof data.leadTimeWeeks === 'number' ? data.leadTimeWeeks : undefined,
+            scheduleMeta: data.scheduleMeta && typeof data.scheduleMeta === 'object' ? data.scheduleMeta : undefined,
             lastModifiedBy: data.lastModifiedBy,
             updatedAt: data.updatedAt
           };

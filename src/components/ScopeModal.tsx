@@ -15,6 +15,7 @@ const PHASES: { id: PhaseId; label: string }[] = [
   { id: '1B', label: 'Phase 1B — Mechanical & Electrical Infrastructure' },
   { id: '2A', label: 'Phase 2A — Interior Architecture, Fixtures, Appliances & Major Materials' },
   { id: '2B', label: 'Phase 2B — Millwork, Specialty Finishing & Landscaping' },
+  { id: '3', label: 'Phase 3 - Exterior Flatwork, Garage Systems, Firestopping & Landscaping' },
 ];
 
 export const ScopeModal: React.FC<ScopeModalProps> = ({

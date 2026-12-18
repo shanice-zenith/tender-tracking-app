@@ -706,10 +706,12 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
               });
 
               const targetBudget = project.targetBudget || projectBudget;
+              const hasCardBudget = targetBudget > 0;
+              const quotedScopes = project.scopes.filter((s) => s.trades.some((t) => t.quotedFigure > 0)).length;
               const variance = targetBudget - projectCommitted;
 
               // Phase progress badges
-              const phases = ['1A', '1B', '2A', '2B', '3'] as const;
+              const phases = (['1A', '1B', '2A', '2B', '3'] as const).filter((ph) => !(project.deletedPhaseIds || []).includes(ph));
 
               return (
                 <div
@@ -801,32 +803,39 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({
                   {/* Financial & Scope Metrics */}
                   <div className="p-5 bg-slate-50/50 flex-1 flex flex-col justify-between">
                     <div className="grid grid-cols-3 gap-3 mb-4">
-                      <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                        <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                          Target Budget
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {formatCurrency(targetBudget)}
-                        </span>
-                      </div>
-
-                      <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                        <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                          Committed / Quotes
-                        </span>
-                        <span className="text-sm font-bold text-blue-700">
-                          {formatCurrency(projectCommitted)}
-                        </span>
-                      </div>
-
-                      <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                        <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                          Budget Variance
-                        </span>
-                        <span className={`text-sm font-bold ${variance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {variance >= 0 ? `+${formatCurrency(variance)}` : `-${formatCurrency(Math.abs(variance))}`}
-                        </span>
-                      </div>
+                      {hasCardBudget ? (
+                        <>
+                          <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Target Budget</span>
+                            <span className="text-sm font-bold text-slate-900">{formatCurrency(targetBudget)}</span>
+                          </div>
+                          <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Committed / Quotes</span>
+                            <span className="text-sm font-bold text-blue-700">{formatCurrency(projectCommitted)}</span>
+                          </div>
+                          <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Budget Variance</span>
+                            <span className={'text-sm font-bold ' + (variance >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                              {variance >= 0 ? '+' + formatCurrency(variance) : '-' + formatCurrency(Math.abs(variance))}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="bg-white p-2.5 rounded-xl border border-indigo-200/80">
+                            <span className="block text-[10px] font-bold text-indigo-500 uppercase tracking-wider">Tender Mode</span>
+                            <span className="text-sm font-bold text-slate-900">Open Bid</span>
+                          </div>
+                          <div className="bg-white p-2.5 rounded-xl border border-emerald-200/80">
+                            <span className="block text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Lowest Bid Total</span>
+                            <span className="text-sm font-bold text-emerald-700">{formatCurrency(projectCommitted)}</span>
+                          </div>
+                          <div className="bg-white p-2.5 rounded-xl border border-blue-200/80">
+                            <span className="block text-[10px] font-bold text-blue-500 uppercase tracking-wider">Bid Coverage</span>
+                            <span className="text-sm font-bold text-blue-700">{quotedScopes}/{project.scopes.length} Scopes</span>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     {/* Progress Bar & Scopes / PO ratio */}

@@ -25,7 +25,16 @@ export type ProjectStatus =
   | 'Under Review'
   | 'Completed';
 
-export type ProjectTemplateType = 'master_5phase' | 'arkham_place' | 'blank';
+export type ProjectTemplateType = 'master_5phase' | 'arkham_place' | 'sofa_land' | 'blank';
+
+export interface ScheduleMetadata {
+  meetsWindow?: string;
+  durationDays?: string;
+  crewSize?: string;
+  longLeadItems?: string;
+  leadTimeWeeks?: string;
+  scheduleConcerns?: string;
+}
 
 export interface Project {
   id: string;
@@ -121,6 +130,7 @@ export interface TradeEntry {
   lastSyncedAt?: string;
   sheetRowId?: string;
   leadTimeWeeks?: number;
+  scheduleMeta?: ScheduleMetadata;
   lastModifiedBy?: string;
   updatedAt?: string;
 }
@@ -255,6 +265,8 @@ export interface FirestoreQuoteRecord {
   docUrl: string;
   attachedDocs?: AttachedDoc[];
   submittedAt: string;
+  leadTimeWeeks?: number;
+  scheduleMeta?: ScheduleMetadata;
   scopeName?: string;
   phaseId?: string;
   scopeId?: string;

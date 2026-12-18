@@ -83,6 +83,8 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const masterProgress = calculateMasterProgress(project.scopes);
   const totalMetrics = calculatePhaseBudget(project.scopes);
+  const hasProjectTargetBudget = (project.targetBudget || totalMetrics.totalBudget || 0) > 0;
+  const quotedScopesCount = (project.scopes || []).filter((s) => (s.trades || []).some((t) => t.quotedFigure > 0)).length;
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<GoogleUserProfile | null>(() => googleAuthService.getCurrentUser());
@@ -695,47 +697,70 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Master Budget Snapshot */}
-          <div className="lg:col-span-6 grid grid-cols-3 gap-2.5">
-            {/* Total Budget */}
-            <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <DollarSign className="w-3.5 h-3.5 text-blue-400" />
-                <span className="text-[11px] font-medium uppercase tracking-wider">Target Budget</span>
+          {/* Master Budget or Open Bid Leveling Snapshot */}
+          {hasProjectTargetBudget ? (
+            <div className="lg:col-span-6 grid grid-cols-3 gap-2.5">
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
+                <div className="flex items-center gap-1.5 text-slate-400 mb-1">
+                  <DollarSign className="w-3.5 h-3.5 text-blue-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Target Budget</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+                  {formatCurrency(project.targetBudget || totalMetrics.totalBudget)}
+                </p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{totalMetrics.totalScopesCount} total scope lines</p>
               </div>
-              <p className="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
-                {formatCurrency(project.targetBudget || totalMetrics.totalBudget)}
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">{totalMetrics.totalScopesCount} total scope lines</p>
-            </div>
-
-            {/* Quoted / Committed */}
-            <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <Layers className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="text-[11px] font-medium uppercase tracking-wider">Quoted / Committed</span>
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
+                <div className="flex items-center gap-1.5 text-slate-400 mb-1">
+                  <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Quoted / Committed</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+                  {formatCurrency(totalMetrics.totalQuotedCommitted)}
+                </p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Best submitted quotes</p>
               </div>
-              <p className="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
-                {formatCurrency(totalMetrics.totalQuotedCommitted)}
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Best submitted quotes</p>
-            </div>
-
-            {/* Variance */}
-            <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-[11px] font-medium uppercase tracking-wider">Budget Variance</span>
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
+                <div className="flex items-center gap-1.5 text-slate-400 mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Budget Variance</span>
+                </div>
+                <p className={'text-sm sm:text-base font-bold tracking-tight ' + (((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+                  {(((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? '+' : '') + formatCurrency((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted)}
+                </p>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  {((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? 'Under target budget' : 'Exceeds budget'}
+                </p>
               </div>
-              <p className={`text-sm sm:text-base font-bold tracking-tight ${((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? '+' : ''}
-                {formatCurrency((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted)}
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">
-                {((project.targetBudget || totalMetrics.totalBudget) - totalMetrics.totalQuotedCommitted) >= 0 ? 'Under target budget' : 'Exceeds budget'}
-              </p>
             </div>
-          </div>
+          ) : (
+            <div className="lg:col-span-6 grid grid-cols-3 gap-2.5">
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-indigo-500/30">
+                <div className="flex items-center gap-1.5 text-indigo-300 mb-1">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Tender Mode</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-white tracking-tight">Open Bid Leveling</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{totalMetrics.totalScopesCount} commercial packages</p>
+              </div>
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-emerald-500/30">
+                <div className="flex items-center gap-1.5 text-emerald-300 mb-1">
+                  <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Lowest Bid Total</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-emerald-400 tracking-tight">{formatCurrency(totalMetrics.totalQuotedCommitted)}</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Sum of lowest / awarded bids</p>
+              </div>
+              <div className="bg-slate-800/60 rounded-xl p-3 border border-blue-500/30">
+                <div className="flex items-center gap-1.5 text-blue-300 mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" />
+                  <span className="text-[11px] font-medium uppercase tracking-wider">Bid Coverage</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-blue-300 tracking-tight">{quotedScopesCount} / {totalMetrics.totalScopesCount} Scopes</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{totalMetrics.totalQuotesCount} total submissions</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

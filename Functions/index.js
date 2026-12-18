@@ -8,12 +8,71 @@ initializeApp();
 const DATABASE_ID = "ai-studio-tendertrackingap-9f434cfb-0357-4e18-b5cb-149e70c03d8a";
 const db = getFirestore(DATABASE_ID);
 
-// Zenith Google Workspace Email Dispatcher Webhook
 const APPS_SCRIPT_DISPATCHER =
   "https://script.google.com/a/macros/thezenithgroup.ca/s/AKfycby8WGdj9nbiZ7gILzjXL6FjjJJMbcPMR4OHB9S4oNk42VRfQXSYEBhxpTZ1zp37vjjx/exec";
 
-// Recipients list
 const RECIPIENT_EMAILS = "info@thezenithgroup.ca";
+
+function normalizeDriveUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) {
+    return "https://drive.google.com/file/d/" + s + "/view";
+  }
+  const openMatch = s.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+  if (openMatch) {
+    return "https://drive.google.com/file/d/" + openMatch[1] + "/view";
+  }
+  return s;
+}
+
+function getDocDedupKey(url) {
+  const m = String(url || "").match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]{15,})/);
+  return m ? "drive:" + m[1] : String(url || "").trim().toLowerCase();
+}
+
+function extractAllQuoteDocs(quote) {
+  const results = [];
+  const seen = new Set();
+  const addDoc = (rawUrl, rawName) => {
+    const cleanUrl = normalizeDriveUrl(rawUrl);
+    if (!cleanUrl || (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://"))) return;
+    const key = getDocDedupKey(cleanUrl);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const cleanName = String(rawName || "").trim();
+    const isGeneric = !cleanName || /^(view|open|uc|edit)(\.pdf)?$/i.test(cleanName);
+    results.push({
+      url: cleanUrl,
+      name: isGeneric ? "" : cleanName
+    });
+  };
+
+  const scanValue = (val) => {
+    if (!val) return;
+    if (typeof val === "string") {
+      val.split(/[\r\n,;]+/).map((p) => p.trim()).filter(Boolean).forEach((p) => addDoc(p, ""));
+    } else if (Array.isArray(val)) {
+      val.forEach(scanValue);
+    } else if (typeof val === "object") {
+      if (val.url || val.fileUrl || val.link) {
+        const u = val.url || val.fileUrl || val.link;
+        if (typeof u === "string" && /[\r\n,;]/.test(u)) scanValue(u);
+        else addDoc(u, val.name || val.fileName || val.title || "");
+      } else if (val.id && /^[a-zA-Z0-9_-]{20,}$/.test(String(val.id))) {
+        addDoc(String(val.id), val.name || "");
+      }
+    }
+  };
+
+  scanValue(quote.attachedDocs);
+  scanValue(quote.attachments);
+  scanValue(quote.docUrls);
+  scanValue(quote.fileUrls);
+  scanValue(quote.docUrl);
+  scanValue(quote.attachmentUrl);
+  return results;
+}
 
 exports.onQuoteSubmitted = onDocumentWritten(
   {
@@ -28,6 +87,9 @@ exports.onQuoteSubmitted = onDocumentWritten(
     const quote = event.data.after.data();
     if (quote.skipCloudNotification) return;
 
+    const afterDocs = extractAllQuoteDocs(quote);
+    const beforeDocs = beforeData ? extractAllQuoteDocs(beforeData) : [];
+
     if (beforeData) {
       const priceChanged =
         beforeData.quotedFigure !== quote.quotedFigure ||
@@ -35,21 +97,18 @@ exports.onQuoteSubmitted = onDocumentWritten(
       const isRevision =
         quote.actionStatus === "Revision Submitted" &&
         beforeData.actionStatus !== "Revision Submitted";
-      const newDocsAdded =
-        (quote.attachedDocs?.length || 0) > (beforeData.attachedDocs?.length || 0);
-
+      const newDocsAdded = afterDocs.length > beforeDocs.length;
       if (!priceChanged && !isRevision && !newDocsAdded) {
         return;
       }
     }
 
-    const companyName = quote.companyName || quote.contractorName || "Subtrade Contractor";
-    const projectName = quote.projectName || "General Project";
-    const tradeScope = quote.trade || quote.tenderItem || quote.tradeScope || "General Scope";
-    const costCode = quote.costCode || "Unassigned";
-    const contractorEmail = quote.email || quote.emailAddress || "Not provided";
-    const notes = quote.notes || "None";
-    const docUrl = quote.docUrl || (quote.attachedDocs && quote.attachedDocs[0]?.url) || "";
+    const companyName = (quote.companyName || quote.contractorName || "Subtrade Contractor").trim();
+    const projectName = (quote.projectName || "General Project").trim();
+    const tradeScope = (quote.trade || quote.tradeScope || quote.tenderItem || "General Scope").trim();
+    const costCode = (quote.costCode || "Unassigned").trim();
+    const contractorEmail = (quote.email || quote.emailAddress || "").trim();
+    const notes = (quote.notes || "").trim();
     const isRevision = quote.actionStatus === "Revision Submitted";
 
     const rawAmount = quote.quotedFigure ?? quote.enteredAmount ?? quote.amount ?? 0;
@@ -61,65 +120,48 @@ exports.onQuoteSubmitted = onDocumentWritten(
       });
 
     const subject = isRevision
-      ? `🔄 Revised Quote Submitted: ${companyName} — ${projectName} (${formattedAmount})`
-      : `🚨 New Tender Quote: ${companyName} — ${projectName} (${formattedAmount})`;
+      ? "Revised Quote Submission: " + companyName + " - " + projectName + " (" + tradeScope + ")"
+      : "New Quote Submission: " + companyName + " - " + projectName + " (" + tradeScope + ")";
 
-    const htmlBody = `
-<div style="font-family: Arial, sans-serif; max-width: 600px; color: #1e293b; line-height: 1.5;">
-  <div style="background-color: #0f172a; padding: 18px 24px; border-radius: 8px 8px 0 0; color: #ffffff;">
-    <h2 style="margin: 0; font-size: 16px; font-weight: bold;">
-      ${isRevision ? "Revised Quote Submitted" : "New Quote Submission Received"}
-    </h2>
-    <p style="margin: 4px 0 0 0; font-size: 12px; color: #94a3b8;">
-      The Zenith Group Tender Tracker • Automated Notification
-    </p>
-  </div>
+    const companyHtml = contractorEmail && contractorEmail.toLowerCase() !== companyName.toLowerCase()
+      ? companyName + " (<a href=\\"mailto:" + contractorEmail + "\\" style=\\"color: #2563eb; text-decoration: none;\\">" + contractorEmail + "</a>)"
+      : (companyName.includes("@")
+        ? "<a href=\\"mailto:" + companyName + "\\" style=\\"color: #2563eb; text-decoration: none;\\">" + companyName + "</a>"
+        : companyName);
 
-  <div style="border: 1px solid #e2e8f0; border-top: none; padding: 20px 24px; border-radius: 0 0 8px 8px; background-color: #ffffff;">
-    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-      <tr>
-        <td style="padding: 8px 0; color: #64748b; width: 140px;"><strong>Project:</strong></td>
-        <td style="padding: 8px 0; font-weight: bold; color: #0f172a;">${projectName}</td>
-      </tr>
-      <tr>
-        <td style="padding: 8px 0; color: #64748b;"><strong>Company / Trade:</strong></td>
-        <td style="padding: 8px 0; font-weight: bold; color: #0f172a;">${companyName}</td>
-      </tr>
-      <tr>
-        <td style="padding: 8px 0; color: #64748b;"><strong>Scope of Work:</strong></td>
-        <td style="padding: 8px 0; color: #0f172a;">${tradeScope} (Cost Code: ${costCode})</td>
-      </tr>
-      <tr>
-        <td style="padding: 8px 0; color: #64748b;"><strong>Quoted Figure:</strong></td>
-        <td style="padding: 8px 0; font-size: 16px; font-weight: bold; color: #16a34a;">${formattedAmount}</td>
-      </tr>
-      <tr>
-        <td style="padding: 8px 0; color: #64748b;"><strong>Contractor Email:</strong></td>
-        <td style="padding: 8px 0; color: #2563eb;">${contractorEmail}</td>
-      </tr>
-      <tr>
-        <td style="padding: 8px 0; color: #64748b;"><strong>Notes / Scope Memo:</strong></td>
-        <td style="padding: 8px 0; color: #475569;">${notes}</td>
-      </tr>
-    </table>
+    const buttonsHtml = afterDocs.length > 0
+      ? "<div style=\\"margin-top: 18px;\\">" +
+        afterDocs.map((d, idx) => {
+          const label = afterDocs.length === 1
+            ? "\\uD83D\\uDCC4 View Attached Quote"
+            : (d.name ? "\\uD83D\\uDCC4 View Quote " + (idx + 1) + " (" + d.name + ")" : "\\uD83D\\uDCC4 View Attached Quote " + (idx + 1));
+          return "<a href=\\"" + d.url + "\\" target=\\"_blank\\" style=\\"display: inline-block; background-color: #3b66f5; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; font-size: 13px; margin: 0 10px 10px 0;\\">" + label + "</a>";
+        }).join("") +
+        "</div>"
+      : "";
 
-    ${docUrl
-        ? `
-    <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
-      <a href="${docUrl}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; font-size: 13px;">
-        📄 View Attached Quote Document
-      </a>
-    </div>`
-        : ""
-      }
+    const notesHtml = notes
+      ? "<p style=\\"margin: 0 0 4px 0; font-weight: bold; color: #0f172a;\\">Notes:</p>" +
+        "<p style=\\"margin: 0 0 16px 0; color: #334155; white-space: pre-line;\\">" + notes + "</p>"
+      : "";
 
-    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0; text-align: right;">
-      <a href="https://tenders.thezenithgroup.ca/" target="_blank" style="color: #64748b; text-decoration: underline; font-size: 12px;">
-        Open Zenith Tender Dashboard →
-      </a>
-    </div>
-  </div>
-</div>`;
+    const htmlBody =
+      "<div style=\\"font-family: Arial, Helvetica, sans-serif; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background-color: #ffffff; color: #0f172a; line-height: 1.5;\\">" +
+        "<div style=\\"background-color: #0f172a; padding: 20px 24px; color: #ffffff;\\">" +
+          "<h2 style=\\"margin: 0; font-size: 18px; font-weight: 700; color: #ffffff;\\">" +
+            (isRevision ? "Revised Quote Submission Received" : "New Quote Submission Received") +
+          "</h2>" +
+          "<p style=\\"margin: 5px 0 0 0; font-size: 13px; color: #94a3b8;\\">The Zenith Group Tender Tracker</p>" +
+        "</div>" +
+        "<div style=\\"padding: 24px; font-size: 14px; background-color: #ffffff;\\">" +
+          "<p style=\\"margin: 0 0 12px 0;\\"><strong>Project:</strong> " + projectName + "</p>" +
+          "<p style=\\"margin: 0 0 12px 0;\\"><strong>Company:</strong> " + companyHtml + "</p>" +
+          "<p style=\\"margin: 0 0 12px 0;\\"><strong>Scope of Work:</strong> " + tradeScope + " (Cost Code: " + costCode + ")</p>" +
+          "<p style=\\"margin: 0 0 16px 0;\\"><strong>Quoted Total (excl. GST):</strong> <span style=\\"color: #16a34a; font-weight: 700;\\">" + formattedAmount + "</span></p>" +
+          notesHtml +
+          buttonsHtml +
+        "</div>" +
+      "</div>";
 
     try {
       await fetch(APPS_SCRIPT_DISPATCHER, {
@@ -131,14 +173,43 @@ exports.onQuoteSubmitted = onDocumentWritten(
           htmlBody: htmlBody
         })
       });
-      console.log(`[Notification Sent] Alert dispatched for quote ${event.params.quoteId}`);
     } catch (err) {
-      console.error("[Notification Error] Failed to send email via dispatcher:", err);
+      console.error("[Notification Error] Email dispatch failed:", err);
+    }
+
+    try {
+      let chatWebhookUrl = process.env.GOOGLE_CHAT_WEBHOOK_URL || "";
+      if (!chatWebhookUrl) {
+        const cfgSnap = await db.collection("settings").doc("notifications").get();
+        if (cfgSnap.exists && cfgSnap.data().chatWebhookUrl) {
+          chatWebhookUrl = String(cfgSnap.data().chatWebhookUrl).trim();
+        }
+      }
+      if (chatWebhookUrl) {
+        const docLines = afterDocs.map((d, i) => {
+          const lbl = afterDocs.length === 1 ? "View Attached Quote" : ("View Attached Quote " + (i + 1) + (d.name ? " - " + d.name : ""));
+          return "\\uD83D\\uDCC4 <" + d.url + "|" + lbl + ">";
+        }).join("\\n");
+        const chatText =
+          "*" + (isRevision ? "Revised Quote Submission Received" : "New Quote Submission Received") + "*\\n" +
+          "*Project:* " + projectName + "\\n" +
+          "*Company:* " + companyName + (contractorEmail ? " (" + contractorEmail + ")" : "") + "\\n" +
+          "*Scope of Work:* " + tradeScope + " (Cost Code: " + costCode + ")\\n" +
+          "*Quoted Total (excl. GST):* " + formattedAmount +
+          (notes ? "\\n*Notes:* " + notes : "") +
+          (docLines ? "\\n" + docLines : "");
+        await fetch(chatWebhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=UTF-8" },
+          body: JSON.stringify({ text: chatText })
+        });
+      }
+    } catch (chatErr) {
+      console.warn("[Chat Notification Notice]:", chatErr);
     }
   }
 );
 
-// Automated 1-minute scheduler for queued tender invitations and follow-up reminders
 exports.processScheduledEmails = onSchedule(
   {
     schedule: "every 1 minutes",
@@ -160,7 +231,6 @@ exports.processScheduledEmails = onSchedule(
       const scheduledMs = Date.parse(job.scheduledTime || "");
       if (isNaN(scheduledMs) || scheduledMs > nowMs) continue;
 
-      // Atomically claim the job so neither another run nor an open browser can double-send
       const claimed = await db.runTransaction(async (tx) => {
         const fresh = await tx.get(docSnap.ref);
         if (!fresh.exists || fresh.data().status !== "pending") return false;
@@ -191,12 +261,12 @@ exports.processScheduledEmails = onSchedule(
         const subject =
           job.subject ||
           (job.type === "reminder"
-            ? `Tender Follow-up: ${job.projectName || "Project"} - ${job.scopeName || "Scope"} Estimate Reminder`
-            : `Estimate Request: ${job.projectName || "Project"} - ${job.scopeName || "Scope"}`);
+            ? "Tender Follow-up: " + (job.projectName || "Project") + " - " + (job.scopeName || "Scope") + " Estimate Reminder"
+            : "Estimate Request: " + (job.projectName || "Project") + " - " + (job.scopeName || "Scope"));
 
         const htmlBody =
           job.generatedHtml ||
-          `<p>Hello,</p><p>Please review the tender package for <strong>${job.projectName || "Project"} — ${job.scopeName || "Scope"}</strong> (Deadline: ${job.tenderDeadline || "TBD"}).</p><p><a href="${job.driveLink || "#"}">View Plans &amp; Specifications</a> | <a href="${job.formLink || "#"}">Submit Estimate</a></p>`;
+          "<p>Hello,</p><p>Please review the tender package for <strong>" + (job.projectName || "Project") + " - " + (job.scopeName || "Scope") + "</strong> (Deadline: " + (job.tenderDeadline || "TBD") + ").</p>";
 
         const ccString = Array.isArray(job.ccEmails)
           ? job.ccEmails.filter(Boolean).join(", ")
@@ -217,9 +287,7 @@ exports.processScheduledEmails = onSchedule(
 
         const respText = await response.text();
         let parsed = {};
-        try {
-          parsed = JSON.parse(respText);
-        } catch (_) { }
+        try { parsed = JSON.parse(respText); } catch (_) {}
 
         const isSuccess =
           response.ok &&
@@ -230,7 +298,7 @@ exports.processScheduledEmails = onSchedule(
             !parsed.error);
 
         if (!isSuccess) {
-          throw new Error(parsed.message || parsed.error || respText || `HTTP ${response.status}`);
+          throw new Error(parsed.message || parsed.error || respText || ("HTTP " + response.status));
         }
 
         const dispatchedAt = new Date().toISOString();
@@ -240,7 +308,6 @@ exports.processScheduledEmails = onSchedule(
           updatedAt: dispatchedAt
         });
 
-        // Update the scope pill on the project document so the UI badge clears automatically
         if (job.projectId && job.scopeId) {
           const projRef = db.collection("projects").doc(job.projectId);
           const projSnap = await projRef.get();
@@ -249,23 +316,14 @@ exports.processScheduledEmails = onSchedule(
             const updatedScopes = (projData.scopes || []).map((s) => {
               if (s.id !== job.scopeId) return s;
               if (job.type === "reminder") {
-                return {
-                  ...s,
-                  scheduledReminder: { ...(s.scheduledReminder || job), status: "dispatched", dispatchedAt }
-                };
+                return { ...s, scheduledReminder: { ...(s.scheduledReminder || job), status: "dispatched", dispatchedAt } };
               }
-              return {
-                ...s,
-                scheduledInvite: { ...(s.scheduledInvite || job), status: "dispatched", dispatchedAt }
-              };
+              return { ...s, scheduledInvite: { ...(s.scheduledInvite || job), status: "dispatched", dispatchedAt } };
             });
             await projRef.update({ scopes: updatedScopes, updatedAt: dispatchedAt });
           }
         }
-
-        console.log(`[Scheduled Dispatch] Sent ${job.type} job ${docSnap.id} to ${cleanedBcc.length} BCC recipients.`);
       } catch (err) {
-        console.error(`[Scheduled Dispatch Error] Job ${docSnap.id}:`, err);
         await docSnap.ref.update({
           status: "pending",
           lastError: String(err.message || err),

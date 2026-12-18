@@ -246,10 +246,26 @@ export const MASTER_SCOPE_TEMPLATES: ScopeTemplateItem[] = [
   },
   {
     phaseId: '2A',
+    name: 'Tile Material',
+    description: 'Total for all tile material as per specs - excl. GST',
+    defaultBudget: 24000,
+    isRequired: true,
+    costCode: '21210'
+  },
+  {
+    phaseId: '2A',
     name: 'Tile and Flooring Material',
     description: 'Total for all tile material as per specs & Total for all flooring material (including lvp, hardwood, carpet) - excl. GST',
     defaultBudget: 52000,
     isRequired: true
+  },
+  {
+    phaseId: '2A',
+    name: 'Flooring Material and Labour',
+    description: 'Total for all flooring material (including lvp, hardwood and carpet - if applicable) as per specs - excl. GST, Full Flooring installation (excl. GST), Supply and install Stair Nosings (excl. GST)',
+    defaultBudget: 46000,
+    isRequired: true,
+    costCode: '21230'
   },
 
   // Phase 2B
@@ -259,6 +275,14 @@ export const MASTER_SCOPE_TEMPLATES: ScopeTemplateItem[] = [
     description: 'Full Finishing Material Package (Interior doors, baseboards, mouldings, casings) & Full Lockout Package (Knobs/levers, deadbolts, stops, bath hardware) - excl. GST',
     defaultBudget: 42000,
     isRequired: true
+  },
+  {
+    phaseId: '2B',
+    name: 'Finishing Labour',
+    description: 'Total for all Finishing Labour (excl. GST)',
+    defaultBudget: 28000,
+    isRequired: true,
+    costCode: '21430'
   },
   {
     phaseId: '2B',
@@ -290,6 +314,15 @@ export const MASTER_SCOPE_TEMPLATES: ScopeTemplateItem[] = [
   },
 
   // Phase 3
+  {
+    phaseId: '3',
+    name: 'Firestopping',
+    description: 'Total for Firestopping as per plans and Specifications (excl. GST)',
+    defaultBudget: 15000,
+    isRequired: true,
+    costCode: '21160',
+    googleFormUrl: 'https://docs.google.com/forms/d/e/1FAIpQLScC1I22XgZKQbwJgTAVou4rCp8Jl_K8xQlq3NLIS3JtdVWKbA/viewform'
+  },
   {
     phaseId: '3',
     name: 'Exterior Flatwork (Sidewalk, Aprons, etc.)',
@@ -334,21 +367,89 @@ export const MASTER_SCOPE_TEMPLATES: ScopeTemplateItem[] = [
   }
 ];
 
+export const STANDARD_GOOGLE_FORM_URLS: Record<string, string> = {
+  "1A::Demolition": "https://docs.google.com/forms/d/e/1FAIpQLSdC5SHgpWI0lLPWKRiSpu82fapEmaMbe4dHLPRxyAOZOicO4w/viewform",
+  "1A::Excavation, Other Earthworks & DSSP Install": "https://docs.google.com/forms/d/e/1FAIpQLSf13Vn1FKN9mSkvyVq6q0lgGi-O4WhKSiXhC2e1qg8arkTiHg/viewform",
+  "1A::DSSP Materials": "https://docs.google.com/forms/d/e/1FAIpQLSfIIqZ1w_v1h69g9zdUlt65K9kfLfRT3_pnlUMATzx1FEUQDQ/viewform",
+  "1A::Water & Offsite Services": "https://docs.google.com/forms/d/e/1FAIpQLScT6qGkbU83CaRCLhAF4_7jN65GjCg4iO_TZ0cFS-vSccoDkQ/viewform",
+  "1A::Footing & Foundation": "https://docs.google.com/forms/d/e/1FAIpQLSfH9e_D9HIcU3fgUz8ITtgc7skDs1n0eBn0oZo4Ry6ujENLWQ/viewform",
+  "1A::Basement Slab/ Garage Slab/ Weeping & Gravel": "https://docs.google.com/forms/d/e/1FAIpQLSchyHH2FlbgrvqaXXQGGFaMQEiwqIOSM_CRNrbS1B_3Sfx4SQ/viewform",
+  "1A::Framing Materials": "https://docs.google.com/forms/d/e/1FAIpQLSdeOgx8cwqjdwtXJV6IV1i90FbZ1LGKthVxvKh6MYOz6Qehhw/viewform",
+  "1A::Window Wells": "https://docs.google.com/forms/d/e/1FAIpQLSdKhl6VYkMoah6qz8TCRA-A2ZKhYnRyL3Aue8-eAdL-rFPWWQ/viewform",
+  "1A::Exterior Doors & Windows": "https://docs.google.com/forms/d/e/1FAIpQLSdVQORKMc9cNaTJd4ogp_jSE1KV31BCQfuPCLH4C02EugbEWg/viewform",
+  "1A::Window Sealant": "https://docs.google.com/forms/d/e/1FAIpQLScqKJOA5TJZrt_xq7muExQzDaMuxbQVeHCKkFWkfjeRknp4cw/viewform",
+  "1A::Plumbing & Gas Rough In and Final": "https://docs.google.com/forms/d/e/1FAIpQLSdy3AnRn6XevyK6ZGpgftVux2F-JXIAu5t45UDwIMZR7JrbXQ/viewform",
+  "1A::Electrical Rough-in and Final": "https://docs.google.com/forms/d/e/1FAIpQLSc6W9FoCszA-qoBZwh276463HXgCkpED1_Mhct_jxlzO8nWZQ/viewform",
+  "1A::HVAC": "https://docs.google.com/forms/d/e/1FAIpQLSfbI7St-KyywdKfVHxNsqXu5lcEeAw_YXluxHwihwnXsD_uHA/viewform",
+  "1A::Precast Steps": "https://docs.google.com/forms/d/e/1FAIpQLSc36q4d1Y3r8z28Y8tiWDKmJYI0P4DpPcotxQad4jGrFiyuzw/viewform",
+  "1B::Framing Labour": "https://docs.google.com/forms/d/e/1FAIpQLSdZ-XUjT9HJ8aKX8-hyDVSfNYv7JA9IzB1Se9w3Sb2hFaV0HA/viewform",
+  "1B::Interior Stairs": "https://docs.google.com/forms/d/e/1FAIpQLScr-GrDpcc1xUUzF9NDMqfPeebRDgNlHNE-y9d0klX22EBBcQ/viewform",
+  "1B::Roofing": "https://docs.google.com/forms/d/e/1FAIpQLSf1RsLGrgGHin1ldxQL5yf_bogaP7b8McRxaWQjQ2u4WlMwyw/viewform",
+  "1B::Decking": "https://docs.google.com/forms/d/e/1FAIpQLSdlDin30SnT5oR_4jraMqhK_9vsp_XLeNQopPSc-yh0NGY8DQ/viewform",
+  "1B::Rainware": "https://docs.google.com/forms/d/e/1FAIpQLSfbcSX5tykEqiMPncBm-rSnCLogJg2XemIUfO0AOfdgX-fp8Q/viewform",
+  "1B::Exterior Finishing": "https://docs.google.com/forms/d/e/1FAIpQLSdH3oX70RAQWYRkuUliiVxd7QKEeVLpLewnaJZj9Ix-7gt_mw/viewform",
+  "1B::Masonry": "https://docs.google.com/forms/d/e/1FAIpQLSdzcvxj3FVfcSz9fI-OXc-Rpvo307LnT87-yBSe5MkdO9OAow/viewform",
+  "1B::Stucco": "https://docs.google.com/forms/d/e/1FAIpQLSdct3j44LeV_FCLzmKGsrOJ98MtzC4T13hYuBKZ5KoAS2etZA/viewform",
+  "1B::Sprinkler System": "https://docs.google.com/forms/d/e/1FAIpQLSfN6-WvwGKp7NgOYkVgxxfPmAJj1LxuPqtUUufXTEigT6AJsg/viewform",
+  "1B::Fireplace": "https://docs.google.com/forms/d/e/1FAIpQLSdmYOSs0orDYnLy7WXl00rNY4gpNJUM48Pziz66yB-iU4TeEg/viewform",
+  "1B::Firestopping": "https://docs.google.com/forms/d/e/1FAIpQLScC1I22XgZKQbwJgTAVou4rCp8Jl_K8xQlq3NLIS3JtdVWKbA/viewform",
+  "1B::Drywall & Insulation": "https://docs.google.com/forms/d/e/1FAIpQLSdkhGud_Pqqg5qFq2i42diR5c2BXKjGkP21oJOltFxzNyFWrg/viewform",
+  "1B::Spray Foam": "https://docs.google.com/forms/d/e/1FAIpQLSejhiXlhlKvcHr0MUwFa2izRkeLm5Q1auZcqAjxUpEXuV1-Jg/viewform",
+  "1B::Cabinets & Built-Ins": "https://docs.google.com/forms/d/e/1FAIpQLSfg3BYEnsQmqOjlld_r_1VQaR11sPkjg1CMeLSB7tdwFWJSgg/viewform",
+  "1B::Window Wells": "https://docs.google.com/forms/d/e/1FAIpQLSf7QJj4Ed_q-qJneGs2mKpKWtlf7GtCR6fiqBkiaIi_Yk6ceQ/viewform",
+  "2A::Countertops": "https://docs.google.com/forms/d/e/1FAIpQLSdYW-kkIsoeCKF-vjkfSbnUsS77TKxeJHe2nas1-DDAzMVgZQ/viewform",
+  "2A::Plumbing Fixtures": "https://docs.google.com/forms/d/e/1FAIpQLSfWb9UuYHd1BE1HsftIrSe31mCXWMy_dyUTLPx9ta1MObVZJg/viewform",
+  "2A::Lighting Fixtures": "https://docs.google.com/forms/d/e/1FAIpQLSdW5th9krwLA4lQcorXuy_THaJtO-D7-jwHJ_MrFCY1skxwqg/viewform",
+  "2A::Appliances": "https://docs.google.com/forms/d/e/1FAIpQLSd-Pi0ukXASkpvZP0hE55tzKiKd33M26IFfx-Jt629VRE4XqQ/viewform",
+  "2A::Interior Railings": "https://docs.google.com/forms/d/e/1FAIpQLSexYHP1fK0RzxVct91ejGi19zYiPGAv31skzh3KSKQ_U5tXIA/viewform",
+  "2A::Tile Material": "https://docs.google.com/forms/d/e/1FAIpQLSd0QavQniQ_Lmnj34Ud7idT2TAS4x91W9SY-OypZLD8QjJpfg/viewform",
+  "2A::Tile and Flooring Material": "https://docs.google.com/forms/d/e/1FAIpQLSfA1_Y4lBCOXdPeNRiaz3fCu1rl7HB_ylNODeZ-c-8fh0Qraw/viewform",
+  "2A::Flooring Material and Labour": "https://docs.google.com/forms/d/e/1FAIpQLSfOfmsMl5dFrBaJhNGnqbKAnUxOFpoYmJUQt2vqRi994Sr47Q/viewform",
+  "2B::Finishing Materials": "https://docs.google.com/forms/d/e/1FAIpQLSfUJsaFXS_1OGSMYgqixfxbcmd1kdUexC3D1bDUJL0lkPTEbQ/viewform",
+  "2B::Finishing Labour": "https://docs.google.com/forms/d/e/1FAIpQLSfq_eu8S9eRx1l7k-ccH3EXgftzMqYBfhd7L1gjzOJNM_Gvng/viewform",
+  "2B::Tile Labour": "https://docs.google.com/forms/d/e/1FAIpQLSellVy4WPWkm7Isjzijhn0oxaOzuE3wrUKCv4KDahbLe2GD6A/viewform",
+  "2B::Flooring Labour": "https://docs.google.com/forms/d/e/1FAIpQLSe0-cNOW6WLjSyHyqvs9lXBI2g8mMI9vLBQekL7aJGEB8Qnbw/viewform",
+  "2B::Interior Glass and Mirrors": "https://docs.google.com/forms/d/e/1FAIpQLSeUvjdCFifDxBu1GZSWWkRB7P1fNbjfhRGx1chFPqMXqWA2Eg/viewform",
+  "2B::Window Coverings": "https://docs.google.com/forms/d/e/1FAIpQLSezyy5ScfIaNIFZNzYnaQnm31_waSZKY1HZmHhHo_U-v90SdA/viewform",
+  "3::Firestopping": "https://docs.google.com/forms/d/e/1FAIpQLScC1I22XgZKQbwJgTAVou4rCp8Jl_K8xQlq3NLIS3JtdVWKbA/viewform",
+  "3::Exterior Flatwork (Sidewalk, Aprons, etc.)": "https://docs.google.com/forms/d/e/1FAIpQLSfgQn_uQFfbz93-nmloE4njcfvQFJzbsV3N_zfHwTErPY9xQg/viewform",
+  "3::Garage Overhead Door (OHD)": "https://docs.google.com/forms/d/e/1FAIpQLSdcXXF7Ij_ySgg2uHp0w7liNBcnedlYYxiu76WFsFhcocZqZQ/viewform",
+  "3::Garage Exterior Door": "https://docs.google.com/forms/d/e/1FAIpQLSfcmrTkZMlauBXlLJp6IrJ4L_MqeADrj6FO_gKgA7WmQHMo_w/viewform",
+  "3::Exterior Stairs": "https://docs.google.com/forms/d/e/1FAIpQLSc2bKvDjzO5eSiiwlFwM2JoBYdnfZstVEVoVYeoDMuJ8c1Skg/viewform",
+  "3::Exterior Railings": "https://docs.google.com/forms/d/e/1FAIpQLSf6D4i5VIAsT74m2rJvxGmMt1MhF6TCoN3qJd3rjP-CayWxag/viewform",
+  "3::Landscaping & Fencing": "https://docs.google.com/forms/d/e/1FAIpQLSffvgdvr35FWkYXgRHDzC_e0EgMt5bsoHEIfbXeSHp8CQJnUQ/viewform"
+};
+
 export function generateScopesFromTemplate(_includeSampleTrades = false): ScopeLineItem[] {
-  // Always create clean scopes with empty trades based on exact specifications
   const now = new Date().toISOString();
-  return MASTER_SCOPE_TEMPLATES.map((tmpl, idx) => ({
-    id: `scope-${tmpl.phaseId.toLowerCase()}-${idx + 1}-${Date.now()}`,
-    phaseId: tmpl.phaseId,
-    name: tmpl.name,
-    description: tmpl.description,
-    budgetAmount: tmpl.defaultBudget,
-    isRequired: tmpl.isRequired,
-    order: idx + 1,
-    costCode: tmpl.costCode || getAccurateScopeCostCode(tmpl.name),
-    createdAt: now,
-    trades: []
-  }));
+  const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+  const normalizedStandardUrls = new Map<string, string>();
+  Object.entries(STANDARD_GOOGLE_FORM_URLS).forEach(([k, url]) => {
+    const [ph, name] = k.split("::");
+    normalizedStandardUrls.set(`${ph.toUpperCase()}::${norm(name)}`, url);
+  });
+
+  return MASTER_SCOPE_TEMPLATES.map((tmpl, idx) => {
+    const preloadedUrl =
+      tmpl.googleFormUrl ||
+      STANDARD_GOOGLE_FORM_URLS[`${tmpl.phaseId}::${tmpl.name}`] ||
+      normalizedStandardUrls.get(`${tmpl.phaseId.toUpperCase()}::${norm(tmpl.name)}`) ||
+      "";
+
+    return {
+      id: `scope-${tmpl.phaseId.toLowerCase()}-${idx + 1}-${Date.now()}`,
+      phaseId: tmpl.phaseId,
+      name: tmpl.name,
+      description: tmpl.description,
+      budgetAmount: tmpl.defaultBudget,
+      isRequired: tmpl.isRequired,
+      order: idx + 1,
+      costCode: tmpl.costCode || getAccurateScopeCostCode(tmpl.name),
+      googleFormUrl: preloadedUrl,
+      createdAt: now,
+      trades: []
+    };
+  });
 }
 // All 46 Live Google Form Links from Arkham Place Form Index
 export const ARKHAM_GOOGLE_FORM_URLS: Record<string, string> = {

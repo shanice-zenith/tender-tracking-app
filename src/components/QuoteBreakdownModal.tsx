@@ -242,7 +242,7 @@ export const QuoteBreakdownModal: React.FC<QuoteBreakdownModalProps> = ({
   // Real-time calculations for Budget Variance: (Live Quoted Total − Scope Target Budget)
   const scopeBudget = scope.budgetAmount;
   const budgetVariance = liveQuotedTotal - scopeBudget;
-  const isUnderBudget = budgetVariance <= 0;
+  const isUnderBudget = scopeBudget <= 0 || budgetVariance <= 0;
   const variancePercent = scopeBudget > 0 ? (budgetVariance / scopeBudget) * 100 : 0;
 
   // Helper for controlled typing updates
@@ -710,7 +710,7 @@ export const QuoteBreakdownModal: React.FC<QuoteBreakdownModalProps> = ({
               </div>
 
               <div
-                className={`text-2xl font-black tracking-tight ${liveQuotedTotal > scopeBudget ? 'text-rose-600' : 'text-emerald-600'
+                className={`text-2xl font-black tracking-tight ${scopeBudget > 0 ? (liveQuotedTotal > scopeBudget ? 'text-rose-600' : 'text-emerald-600') : 'text-emerald-600'
                   }`}
                 title="Calculated in real-time as the sum of all included breakdown line items"
               >
